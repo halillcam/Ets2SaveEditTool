@@ -4,10 +4,11 @@ Ets2_save_edit_tool.txt
 ROADMAP.md
 *.local.md
 
-# Local runtime caches, backups, test saves
+# Local runtime caches, backups, test saves, release bundles
 .cache/
 backups/
 test_saves/
+dist/
 *.sii.bak
 
 # Rust

@@ -7,7 +7,8 @@ use scs_archive::{
     ArchiveDescriptor, CacheStatus, CatalogFacets, CatalogItem, CatalogPage, CatalogQuery,
     CatalogStats, CompanyRecord, Ets2Installation, HybridPreset, IndexProgress, PresetPart,
     build_or_reuse_catalog, default_cache_db_path, default_presets_dir, detect_ets2_installation,
-    load_presets_from_dir, validate_ets2_directory,
+    load_presets_from_dir, parse_preset_collection_json, save_presets_to_file,
+    validate_ets2_directory,
 };
 
 use crate::frb_generated::StreamSink;
@@ -168,6 +169,7 @@ pub struct CatalogQueryDto {
     pub dlc_name: Option<String>,
     pub company_id: Option<String>,
     pub suitable_for: Option<String>,
+    pub compatible_brand: Option<String>,
     pub company_paint_only: bool,
     pub paint_jobs_only: bool,
     pub limit: u32,
@@ -186,6 +188,7 @@ impl From<CatalogQueryDto> for CatalogQuery {
             dlc_name: v.dlc_name,
             company_id: v.company_id,
             suitable_for: v.suitable_for,
+            compatible_brand: v.compatible_brand,
             company_paint_only: v.company_paint_only,
             paint_jobs_only: v.paint_jobs_only,
             limit: v.limit as usize,
@@ -493,6 +496,49 @@ pub fn load_hybrid_presets_api(presets_dir: Option<String>) -> Result<Vec<Hybrid
         .map(PathBuf::from)
         .unwrap_or_else(default_presets_dir);
     Ok(load_presets_from_dir(dir)?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// Validates a `PresetCollection` JSON document and persists it into `presets_dir` (or default dir).
+pub fn save_hybrid_preset_api(
+    presets_dir: Option<String>,
+    file_name: String,
+    json_text: String,
+) -> Result<String> {
+    let presets = parse_preset_collection_json(&json_text)?;
+    let dir = presets_dir
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(default_presets_dir);
+    let safe_name = file_name
+        .trim()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>();
+    let final_name = if safe_name.is_empty() {
+        "custom_preset.json".to_owned()
+    } else if safe_name.to_ascii_lowercase().ends_with(".json") {
+        safe_name
+    } else {
+        format!("{safe_name}.json")
+    };
+    let path = dir.join(final_name);
+    save_presets_to_file(&path, presets)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Parses and validates a `PresetCollection` JSON string without writing to disk.
+pub fn parse_hybrid_preset_json_api(json_text: String) -> Result<Vec<HybridPresetDto>> {
+    Ok(parse_preset_collection_json(&json_text)?
         .into_iter()
         .map(Into::into)
         .collect())

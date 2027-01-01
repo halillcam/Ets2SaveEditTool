@@ -12,6 +12,7 @@ class CatalogQuery extends Equatable {
     this.dlcName,
     this.companyId,
     this.suitableFor,
+    this.compatibleBrand,
     this.companyPaintOnly = false,
     this.paintJobsOnly = false,
     this.limit = 50,
@@ -27,6 +28,7 @@ class CatalogQuery extends Equatable {
   final String? dlcName;
   final String? companyId;
   final String? suitableFor;
+  final String? compatibleBrand;
   final bool companyPaintOnly;
   final bool paintJobsOnly;
   final int limit;
@@ -51,6 +53,8 @@ class CatalogQuery extends Equatable {
     bool clearCompanyId = false,
     String? suitableFor,
     bool clearSuitableFor = false,
+    String? compatibleBrand,
+    bool clearCompatibleBrand = false,
     bool? companyPaintOnly,
     bool? paintJobsOnly,
     int? limit,
@@ -69,6 +73,9 @@ class CatalogQuery extends Equatable {
       companyId: clearCompanyId ? null : (companyId ?? this.companyId),
       suitableFor:
           clearSuitableFor ? null : (suitableFor ?? this.suitableFor),
+      compatibleBrand: clearCompatibleBrand
+          ? null
+          : (compatibleBrand ?? this.compatibleBrand),
       companyPaintOnly: companyPaintOnly ?? this.companyPaintOnly,
       paintJobsOnly: paintJobsOnly ?? this.paintJobsOnly,
       limit: limit ?? this.limit,
@@ -87,6 +94,7 @@ class CatalogQuery extends Equatable {
         dlcName,
         companyId,
         suitableFor,
+        compatibleBrand,
         companyPaintOnly,
         paintJobsOnly,
         limit,

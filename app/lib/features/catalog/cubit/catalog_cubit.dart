@@ -161,6 +161,80 @@ class CatalogCubit extends Cubit<CatalogState> {
     );
   }
 
+  /// Filters by brand-aware compatibility (keeps empty `suitable_for[]` items for that brand).
+  Future<void> setCompatibleBrand(String? brand) {
+    return applyQuery(
+      state.query.copyWith(
+        compatibleBrand: brand,
+        clearCompatibleBrand: brand == null || brand.isEmpty,
+        clearSuitableFor: true,
+      ),
+    );
+  }
+
+  /// Finds the best matching company paint job `.sii` record without overwriting UI filters.
+  Future<CatalogItem?> findCompanyPaintItem({
+    required String companyId,
+    String? vehicleKind,
+    String? brandHint,
+  }) async {
+    try {
+      final page = await _repository.queryItems(
+        cachePath: _cachePath,
+        query: CatalogQuery(
+          companyId: companyId,
+          vehicleKind: vehicleKind,
+          companyPaintOnly: true,
+          limit: 25,
+          offset: 0,
+        ),
+      );
+      if (page.items.isNotEmpty) {
+        if (brandHint != null && brandHint.isNotEmpty) {
+          final lower = brandHint.toLowerCase();
+          for (final item in page.items) {
+            if (item.brand.toLowerCase().contains(lower) ||
+                item.dataPath.toLowerCase().contains(lower)) {
+              return item;
+            }
+          }
+        }
+        return page.items.first;
+      }
+      final fallback = await _repository.queryItems(
+        cachePath: _cachePath,
+        query: CatalogQuery(
+          companyId: companyId,
+          companyPaintOnly: true,
+          limit: 10,
+          offset: 0,
+        ),
+      );
+      return fallback.items.isNotEmpty ? fallback.items.first : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Validates and saves a JSON preset file, then refreshes the loaded presets list.
+  Future<String> savePresetJson({
+    required String fileName,
+    required String jsonText,
+  }) async {
+    final savedPath = await _repository.savePresetJson(
+      presetsDir: _presetsDir,
+      fileName: fileName,
+      jsonText: jsonText,
+    );
+    await reloadPresets();
+    return savedPath;
+  }
+
+  /// Validates and parses a JSON preset string via the Rust preset schema.
+  Future<List<HybridPreset>> parsePresetJson(String jsonText) {
+    return _repository.parsePresetJson(jsonText: jsonText);
+  }
+
   /// Appends the next page of results when available.
   Future<void> loadMore() async {
     if (state.status == CatalogStatus.loading ||

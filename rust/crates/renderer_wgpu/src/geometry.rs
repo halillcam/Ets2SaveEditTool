@@ -104,6 +104,35 @@ pub fn build_ground_grid(half_extent: i32, step: f32) -> Vec<LineVertex> {
     vertices
 }
 
+/// Vertex format for the analytical soft ground contact shadow quad.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+pub struct ShadowVertex {
+    pub position: [f32; 3],
+    pub uv: [f32; 2],
+}
+
+/// Builds a ground contact shadow quad at `y = 0.004` spanning `[min_xz, max_xz]`
+/// plus a soft penumbra border mapped to UV `[-1, 1]`.
+pub fn build_contact_shadow_quad(min: Vec3, max: Vec3) -> [ShadowVertex; 6] {
+    let pad_x = ((max.x - min.x) * 0.28).max(0.55);
+    let pad_z = ((max.z - min.z) * 0.16).max(0.65);
+    let x0 = min.x - pad_x;
+    let x1 = max.x + pad_x;
+    let z0 = min.z - pad_z;
+    let z1 = max.z + pad_z;
+    let y = 0.004;
+
+    [
+        ShadowVertex { position: [x0, y, z0], uv: [-1.0, -1.0] },
+        ShadowVertex { position: [x1, y, z0], uv: [1.0, -1.0] },
+        ShadowVertex { position: [x1, y, z1], uv: [1.0, 1.0] },
+        ShadowVertex { position: [x0, y, z0], uv: [-1.0, -1.0] },
+        ShadowVertex { position: [x1, y, z1], uv: [1.0, 1.0] },
+        ShadowVertex { position: [x0, y, z1], uv: [-1.0, 1.0] },
+    ]
+}
+
 /// Builds 3D RGB axis gizmo line segments for a list of world-space locator transforms.
 pub fn build_locator_gizmos(transforms: &[Mat4], axis_length: f32) -> Vec<LineVertex> {
     let mut vertices = Vec::with_capacity(transforms.len() * 6);
@@ -256,5 +285,18 @@ mod tests {
         let grid = build_ground_grid(12, 1.0);
         assert_eq!(grid.len(), (25 * 4));
         assert!(grid.iter().all(|v| v.position[1] == 0.0));
+    }
+
+    #[test]
+    fn contact_shadow_quad_pads_vehicle_footprint() {
+        let min = Vec3::new(-1.2, 0.0, -3.5);
+        let max = Vec3::new(1.2, 3.8, 3.0);
+        let quad = build_contact_shadow_quad(min, max);
+        assert_eq!(quad.len(), 6);
+        assert!(quad.iter().all(|v| (v.position[1] - 0.004).abs() < 1e-6));
+        assert!(quad.iter().any(|v| v.position[0] < min.x));
+        assert!(quad.iter().any(|v| v.position[0] > max.x));
+        assert!(quad.iter().any(|v| v.position[2] < min.z));
+        assert!(quad.iter().any(|v| v.position[2] > max.z));
     }
 }

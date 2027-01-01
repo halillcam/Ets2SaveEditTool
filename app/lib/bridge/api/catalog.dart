@@ -94,6 +94,24 @@ Future<List<HybridPresetDto>> loadHybridPresetsApi({String? presetsDir}) =>
       presetsDir: presetsDir,
     );
 
+/// Validates a `PresetCollection` JSON document and persists it into `presets_dir` (or default dir).
+Future<String> saveHybridPresetApi({
+  String? presetsDir,
+  required String fileName,
+  required String jsonText,
+}) => RustLib.instance.api.crateApiCatalogSaveHybridPresetApi(
+  presetsDir: presetsDir,
+  fileName: fileName,
+  jsonText: jsonText,
+);
+
+/// Parses and validates a `PresetCollection` JSON string without writing to disk.
+Future<List<HybridPresetDto>> parseHybridPresetJsonApi({
+  required String jsonText,
+}) => RustLib.instance.api.crateApiCatalogParseHybridPresetJsonApi(
+  jsonText: jsonText,
+);
+
 /// Descriptor for one discovered `.scs` or `.zip` archive.
 class ArchiveInfoDto {
   final String name;
@@ -358,6 +376,7 @@ class CatalogQueryDto {
   final String? dlcName;
   final String? companyId;
   final String? suitableFor;
+  final String? compatibleBrand;
   final bool companyPaintOnly;
   final bool paintJobsOnly;
   final int limit;
@@ -373,6 +392,7 @@ class CatalogQueryDto {
     this.dlcName,
     this.companyId,
     this.suitableFor,
+    this.compatibleBrand,
     required this.companyPaintOnly,
     required this.paintJobsOnly,
     required this.limit,
@@ -390,6 +410,7 @@ class CatalogQueryDto {
       dlcName.hashCode ^
       companyId.hashCode ^
       suitableFor.hashCode ^
+      compatibleBrand.hashCode ^
       companyPaintOnly.hashCode ^
       paintJobsOnly.hashCode ^
       limit.hashCode ^
@@ -409,6 +430,7 @@ class CatalogQueryDto {
           dlcName == other.dlcName &&
           companyId == other.companyId &&
           suitableFor == other.suitableFor &&
+          compatibleBrand == other.compatibleBrand &&
           companyPaintOnly == other.companyPaintOnly &&
           paintJobsOnly == other.paintJobsOnly &&
           limit == other.limit &&

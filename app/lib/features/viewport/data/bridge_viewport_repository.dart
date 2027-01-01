@@ -202,6 +202,24 @@ class BridgeViewportRepository implements ViewportRepository {
   }
 
   @override
+  Future<List<ViewportHookupPin>> getProjectedHookupPins(String unitId) async {
+    final dtos = frb.getProjectedHookupPins(unitId: unitId);
+    return dtos
+        .map(
+          (dto) => ViewportHookupPin(
+            ownerUnitId: dto.ownerUnitId,
+            slotName: dto.slotName,
+            u: dto.u,
+            v: dto.v,
+            depth: dto.depth,
+            inFront: dto.inFront,
+            attachedHookup: dto.attachedHookup,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  @override
   Future<ViewportMetrics> tickAndGetMetrics() async {
     final dto = frb.tickViewportFrame();
     return ViewportMetrics(

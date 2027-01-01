@@ -20,8 +20,8 @@ pub use hashfs::{DirListing, HashFsVersion, ScsArchive, ScsVfs};
 pub use indexer::{IndexProgress, build_or_reuse_catalog};
 pub use presets::{
     HybridPreset, PRESET_SCHEMA_VERSION, PresetCollection, PresetPaint, PresetPart,
-    default_presets_dir, load_presets_from_dir, load_presets_from_file, save_presets_to_file,
-    validate_collection, validate_preset,
+    default_presets_dir, load_presets_from_dir, load_presets_from_file,
+    parse_preset_collection_json, save_presets_to_file, validate_collection, validate_preset,
 };
 pub use sii_def::{PaintJobMeta, ParsedDefUnit, parse_def_text, parse_def_with_includes};
 pub use steam::{
@@ -91,6 +91,30 @@ accessory_addon_data : shape1.volvo.fh16.b_grill
     suitable_for[]: "l2h3.volvo.fh16.cabin"
     conflict_with[]: "shape2.volvo.fh16.b_grill"
 }
+}"#,
+                ),
+                (
+                    "def/vehicle/truck/volvo.fh16/accessory/f_intake_cab/stock.sii",
+                    br#"SiiNunit
+{
+accessory_addon_data : stock.volvo.fh16.f_intake_cab
+{
+    name: "Stock Intake"
+    price: 1200
+}
+}"#,
+                ),
+                (
+                    "def/vehicle/addon_hookups/lights.sui",
+                    br#"accessory_hookup_data : smalllight7.addon_hookup
+{
+    name: "Small Light 7"
+    model: "/vehicle/truck/upgrade/smalllight/smalllight_07.pmd"
+}
+accessory_hookup_data : lumen.addon_hookup
+{
+    name: "Lumen Mark I"
+    model: "/vehicle/truck/upgrade/beacon/lumen.pmd"
 }"#,
                 ),
                 (
@@ -173,7 +197,7 @@ accessory_wheel_data : custom_t.ftire
         .unwrap();
 
         assert!(stages.contains(&"indexing".to_owned()));
-        assert_eq!(stats.total_items, 6);
+        assert_eq!(stats.total_items, 9);
         assert_eq!(stats.company_paint_jobs, 1);
         assert_eq!(stats.companies, 1);
         assert_eq!(stats.dlc_count, 1);
@@ -220,6 +244,110 @@ accessory_wheel_data : custom_t.ftire
         assert!(facets.brands.contains(&"volvo.fh16".to_owned()));
         assert!(facets.brands.contains(&"daf.xf".to_owned()));
         assert!(facets.dlc_names.contains(&"dlc_daf_tuning_pack".to_owned()));
+
+        // Verify compatible_brand keeps items with empty suitable_for AND matching suitable_for.
+        let compat_intake = db
+            .query_items(&CatalogQuery {
+                vehicle_kind: Some("truck".to_owned()),
+                slot: Some("f_intake_cab".to_owned()),
+                compatible_brand: Some("volvo.fh16".to_owned()),
+                limit: 20,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(compat_intake.total_count, 1);
+        assert_eq!(compat_intake.items[0].name, "Stock Intake");
+
+        // Verify multi-unit addon_hookup .sui file indexed every hookup separately.
+        let hookups = db
+            .query_items(&CatalogQuery {
+                slot: Some("addon_hookup".to_owned()),
+                limit: 20,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(hookups.total_count, 2);
+
+        // Verify trailer_any includes company_paint_job trailers.
+        let trailers = db
+            .query_items(&CatalogQuery {
+                vehicle_kind: Some("trailer_any".to_owned()),
+                limit: 20,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(trailers.total_count, 1);
+    }
+
+    #[test]
+    #[ignore = "requires local ETS2 installation; verifies Phase 5 Priority #0 slots & hookups"]
+    fn live_ets2_phase5_catalog_slot_matrix() {
+        let install = detect_ets2_installation().expect("detect ETS2");
+        let cache_path = std::env::var("ETS2_PHASE5_CACHE_DB")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| default_cache_db_path());
+        let stats = build_or_reuse_catalog(&install, &cache_path, false, |_| {}).expect("index");
+        let db = CatalogDb::open_readonly(&cache_path).expect("open db");
+        println!(
+            "PHASE5_DB path={} total={} truck_brands={} trailer_brands={} wheels={} company_paints={}",
+            stats.db_path.display(),
+            stats.total_items,
+            stats.truck_brands,
+            stats.trailer_brands,
+            stats.wheel_parts,
+            stats.company_paint_jobs
+        );
+        for slot in ["f_intake_cab", "b_grill", "r_grill", "sunshld", "f_mudflap"] {
+            let compat = db
+                .query_items(&CatalogQuery {
+                    vehicle_kind: Some("truck".to_owned()),
+                    slot: Some(slot.to_owned()),
+                    compatible_brand: Some("volvo.fh_2021".to_owned()),
+                    limit: 50,
+                    ..Default::default()
+                })
+                .expect("compat query");
+            let hybrid = db
+                .query_items(&CatalogQuery {
+                    vehicle_kind: Some("truck".to_owned()),
+                    slot: Some(slot.to_owned()),
+                    limit: 50,
+                    ..Default::default()
+                })
+                .expect("hybrid query");
+            let distinct_brands: std::collections::BTreeSet<_> =
+                hybrid.items.iter().map(|i| i.brand.as_str()).collect();
+            println!(
+                "PHASE5_SLOT slot={} compat_volvo={} hybrid_total={} sample_brands={}",
+                slot,
+                compat.total_count,
+                hybrid.total_count,
+                distinct_brands.len()
+            );
+            assert!(compat.total_count > 0, "expected compatible parts for {slot}");
+            assert!(hybrid.total_count >= compat.total_count, "hybrid must be >= compat for {slot}");
+        }
+        let tires = db
+            .query_items(&CatalogQuery {
+                vehicle_kind: Some("wheel".to_owned()),
+                slot: Some("f_tire".to_owned()),
+                limit: 50,
+                ..Default::default()
+            })
+            .expect("tire query");
+        let hookups = db
+            .query_items(&CatalogQuery {
+                slot: Some("addon_hookup".to_owned()),
+                limit: 50,
+                ..Default::default()
+            })
+            .expect("hookup query");
+        println!(
+            "PHASE5_EXTRA f_tire={} addon_hookups={}",
+            tires.total_count, hookups.total_count
+        );
+        assert!(tires.total_count > 0, "expected f_tire items");
+        assert!(hookups.total_count > 20, "expected addon_hookup items");
     }
 
     /// Live validation test against a locally installed ETS2 copy (ignored in CI).

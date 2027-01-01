@@ -9,6 +9,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../garage/data/garage_models.dart';
 import '../../../garage/presentation/widgets/vehicle_helpers.dart';
 import '../../../shell/presentation/widgets/cad_primitives.dart';
+import '../../data/editor_models.dart';
 
 /// 48px top action bar for the 3D Vehicle Editor workspace.
 class EditorTopBar extends StatelessWidget {
@@ -29,6 +30,7 @@ class EditorTopBar extends StatelessWidget {
     required this.onRedo,
     required this.onOpenSnippetDialog,
     required this.onBackupAndSave,
+    this.tmpWarnings = const [],
   });
 
   final String? profileName;
@@ -46,6 +48,7 @@ class EditorTopBar extends StatelessWidget {
   final VoidCallback onRedo;
   final VoidCallback onOpenSnippetDialog;
   final VoidCallback onBackupAndSave;
+  final List<TruckersMpWarning> tmpWarnings;
 
   @override
   Widget build(BuildContext context) {
@@ -126,6 +129,20 @@ class EditorTopBar extends StatelessWidget {
                     monospace: true,
                     padding: AppPadding.chip,
                   ),
+                if (tmpWarnings.isNotEmpty) ...[
+                  const SizedBox(width: AppSpacing.xs),
+                  Tooltip(
+                    message: tmpWarnings
+                        .map((w) => '${w.label}: ${w.detail}')
+                        .join('\n'),
+                    child: CadBadge(
+                      label: tmpWarnings.first.label,
+                      tone: CadBadgeTone.warning,
+                      monospace: true,
+                      padding: AppPadding.chip,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

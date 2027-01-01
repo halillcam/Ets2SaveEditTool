@@ -127,6 +127,13 @@ pub fn validate_preset(preset: &HybridPreset) -> Result<(), ArchiveError> {
     Ok(())
 }
 
+/// Parses and validates a `PresetCollection` JSON string.
+pub fn parse_preset_collection_json(json_text: &str) -> Result<Vec<HybridPreset>, ArchiveError> {
+    let collection: PresetCollection = serde_json::from_str(json_text)?;
+    validate_collection(&collection)?;
+    Ok(collection.presets)
+}
+
 /// Loads and validates a preset collection from a JSON file.
 pub fn load_presets_from_file(path: impl AsRef<Path>) -> Result<Vec<HybridPreset>, ArchiveError> {
     let path = path.as_ref();
@@ -134,9 +141,7 @@ pub fn load_presets_from_file(path: impl AsRef<Path>) -> Result<Vec<HybridPreset
         path: path.to_path_buf(),
         source,
     })?;
-    let collection: PresetCollection = serde_json::from_str(&raw)?;
-    validate_collection(&collection)?;
-    Ok(collection.presets)
+    parse_preset_collection_json(&raw)
 }
 
 /// Loads all `*.json` preset files from `dir` (returns empty vec if directory does not exist).

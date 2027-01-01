@@ -1828,21 +1828,28 @@ pub fn derive_slot_category(unit_type: &str, data_path: &str) -> String {
         let tail = &normalized[idx + "/accessory/".len()..];
         if let Some(slot) = tail.split('/').next() {
             if !slot.is_empty() {
+                if let Some(stem) = slot.strip_suffix(".sii") {
+                    return stem.to_owned();
+                }
                 return slot.to_owned();
             }
         }
     }
-    if normalized.contains("/paint_job/") || unit_type == "vehicle_paint_job_accessory" {
+    if normalized.contains("/paint_job/")
+        || normalized.contains("/company_paint_job/")
+        || unit_type == "vehicle_paint_job_accessory"
+    {
         return "paint_job".to_owned();
     }
     if normalized.contains("/f_wheel/")
         || normalized.contains("/r_wheel/")
         || normalized.contains("/t_wheel/")
+        || normalized.contains("/trailer_wheel/")
         || unit_type == "vehicle_wheel_accessory"
     {
         return "wheel".to_owned();
     }
-    for segment in ["chassis", "cabin", "engine", "transmission", "interior"] {
+    for segment in ["chassis", "cabin", "body", "engine", "transmission", "interior"] {
         let needle = format!("/{segment}/");
         if normalized.contains(&needle) {
             return segment.to_owned();
@@ -1851,12 +1858,21 @@ pub fn derive_slot_category(unit_type: &str, data_path: &str) -> String {
     if normalized.ends_with("/data.sii") {
         return "data".to_owned();
     }
+    if unit_type == "vehicle_accessory"
+        && (normalized.ends_with("/chassis.sii") || normalized.contains("/def/vehicle/trailer/"))
+    {
+        return "chassis".to_owned();
+    }
     unit_type.to_owned()
 }
 
 fn parse_brand_model_from_data_path(data_path: &str) -> Option<(String, String)> {
     let normalized = data_path.replace('\\', "/");
-    for root in ["/def/vehicle/truck/", "/def/vehicle/trailer_owned/"] {
+    for root in [
+        "/def/vehicle/truck/",
+        "/def/vehicle/trailer_owned/",
+        "/def/vehicle/trailer/",
+    ] {
         if let Some(idx) = normalized.find(root) {
             let tail = &normalized[idx + root.len()..];
             let full = tail.split('/').next()?;

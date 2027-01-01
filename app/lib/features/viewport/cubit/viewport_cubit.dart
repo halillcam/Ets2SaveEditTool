@@ -135,6 +135,7 @@ class ViewportCubit extends Cubit<ViewportState> {
             lastAssemblyReport: report,
             sceneStats: stats,
             slotPins: pins,
+            clearHookupEdit: true,
             cameraMode: stats.cameraMode,
             showLocators: stats.showLocators,
           ),
@@ -370,6 +371,61 @@ class ViewportCubit extends Cubit<ViewportState> {
     }
   }
 
+  /// Enters per-layer hookup edit mode so ONLY `unitId`'s `slot_0..N` pins are shown.
+  Future<void> enterHookupEditMode(String unitId) async {
+    final pins = state.status == ViewportStatus.ready
+        ? await _safeFetchHookupPins(unitId)
+        : const <ViewportHookupPin>[];
+    if (!isClosed && !_isDisposed) {
+      emit(
+        state.copyWith(
+          editingHookupUnitId: unitId,
+          hookupPins: pins,
+          clearSelectedHookupSlot: true,
+        ),
+      );
+    }
+  }
+
+  /// Exits per-layer hookup edit mode back to main vehicle slot pins.
+  Future<void> exitHookupEditMode() async {
+    final slotPins = state.showSlotPins && state.status == ViewportStatus.ready
+        ? await _safeFetchSlotPins()
+        : state.slotPins;
+    if (!isClosed && !_isDisposed) {
+      emit(
+        state.copyWith(
+          clearHookupEdit: true,
+          slotPins: slotPins,
+        ),
+      );
+    }
+  }
+
+  /// Highlights the selected `slot_N` pin inside the active hookup layer.
+  void selectHookupSlot(String? slotName) {
+    final normalized = slotName?.trim().toLowerCase();
+    if (normalized == null || normalized.isEmpty) {
+      emit(state.copyWith(clearSelectedHookupSlot: true));
+      return;
+    }
+    emit(state.copyWith(selectedHookupSlotName: normalized));
+  }
+
+  /// Refreshes `slot_0..N` hookup pins for the currently edited layer.
+  Future<void> refreshHookupPins() async {
+    final unitId = state.editingHookupUnitId;
+    if (unitId == null || state.status != ViewportStatus.ready) {
+      return;
+    }
+    final pins = await _safeFetchHookupPins(unitId);
+    if (!isClosed &&
+        !_isDisposed &&
+        !_hookupPinListsClose(state.hookupPins, pins)) {
+      emit(state.copyWith(hookupPins: pins));
+    }
+  }
+
   /// Refreshes scene geometry and CPU/GPU LRU cache telemetry.
   Future<void> refreshSceneStats() async {
     if (state.status != ViewportStatus.ready) {
@@ -439,6 +495,7 @@ class ViewportCubit extends Cubit<ViewportState> {
             lastAssemblyReport: report,
             sceneStats: stats,
             slotPins: pins,
+            clearHookupEdit: true,
             cameraMode: stats.cameraMode,
             showLocators: stats.showLocators,
           ),
@@ -464,12 +521,17 @@ class ViewportCubit extends Cubit<ViewportState> {
       final pins = state.showSlotPins
           ? await _safeFetchSlotPins()
           : state.slotPins;
+      final hookupUnit = state.editingHookupUnitId;
+      final hookupPins = hookupUnit != null
+          ? await _safeFetchHookupPins(hookupUnit)
+          : state.hookupPins;
       if (!isClosed && !_isDisposed) {
         emit(
           state.copyWith(
             lastPartMountReport: report,
             sceneStats: stats,
             slotPins: pins,
+            hookupPins: hookupPins,
           ),
         );
       }
@@ -496,12 +558,17 @@ class ViewportCubit extends Cubit<ViewportState> {
       final pins = state.showSlotPins
           ? await _safeFetchSlotPins()
           : state.slotPins;
+      final hookupUnit = state.editingHookupUnitId;
+      final hookupPins = hookupUnit != null
+          ? await _safeFetchHookupPins(hookupUnit)
+          : state.hookupPins;
       if (!isClosed && !_isDisposed) {
         emit(
           state.copyWith(
             lastPartMountReport: report,
             sceneStats: stats,
             slotPins: pins,
+            hookupPins: hookupPins,
           ),
         );
       }
@@ -580,6 +647,7 @@ class ViewportCubit extends Cubit<ViewportState> {
           state.copyWith(
             sceneStats: stats,
             slotPins: const [],
+            clearHookupEdit: true,
             clearSceneReports: true,
           ),
         );
@@ -615,17 +683,33 @@ class ViewportCubit extends Cubit<ViewportState> {
     _isTickInFlight = true;
     try {
       final metrics = await _repository.tickAndGetMetrics();
-      final pins = state.showSlotPins ? await _safeFetchSlotPins() : null;
-      if (!isClosed && !_isDisposed && state.status == ViewportStatus.ready) {
-        final nextPins = (pins != null && !_pinListsClose(state.slotPins, pins))
-            ? pins
-            : state.slotPins;
-        emit(
-          state.copyWith(
-            metrics: metrics,
-            slotPins: nextPins,
-          ),
-        );
+      final hookupUnit = state.editingHookupUnitId;
+      if (hookupUnit != null) {
+        final hookupPins = await _safeFetchHookupPins(hookupUnit);
+        if (!isClosed && !_isDisposed && state.status == ViewportStatus.ready) {
+          final nextHookups = _hookupPinListsClose(state.hookupPins, hookupPins)
+              ? state.hookupPins
+              : hookupPins;
+          emit(
+            state.copyWith(
+              metrics: metrics,
+              hookupPins: nextHookups,
+            ),
+          );
+        }
+      } else {
+        final pins = state.showSlotPins ? await _safeFetchSlotPins() : null;
+        if (!isClosed && !_isDisposed && state.status == ViewportStatus.ready) {
+          final nextPins = (pins != null && !_pinListsClose(state.slotPins, pins))
+              ? pins
+              : state.slotPins;
+          emit(
+            state.copyWith(
+              metrics: metrics,
+              slotPins: nextPins,
+            ),
+          );
+        }
       }
     } catch (error) {
       _emitErrorIfActive(error);
@@ -640,6 +724,40 @@ class ViewportCubit extends Cubit<ViewportState> {
     } catch (_) {
       return state.slotPins;
     }
+  }
+
+  Future<List<ViewportHookupPin>> _safeFetchHookupPins(String unitId) async {
+    try {
+      return await _repository.getProjectedHookupPins(unitId);
+    } catch (_) {
+      return state.hookupPins;
+    }
+  }
+
+  bool _hookupPinListsClose(
+    List<ViewportHookupPin> a,
+    List<ViewportHookupPin> b,
+  ) {
+    if (identical(a, b)) {
+      return true;
+    }
+    if (a.length != b.length) {
+      return false;
+    }
+    const eps = 0.0005;
+    for (var i = 0; i < a.length; i++) {
+      final pa = a[i];
+      final pb = b[i];
+      if (pa.ownerUnitId != pb.ownerUnitId ||
+          pa.slotName != pb.slotName ||
+          pa.attachedHookup != pb.attachedHookup ||
+          pa.inFront != pb.inFront ||
+          (pa.u - pb.u).abs() > eps ||
+          (pa.v - pb.v).abs() > eps) {
+        return false;
+      }
+    }
+    return true;
   }
 
   bool _pinListsClose(List<ViewportSlotPin> a, List<ViewportSlotPin> b) {

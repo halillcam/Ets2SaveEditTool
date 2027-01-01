@@ -164,6 +164,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ViewportHookupPinDto> dco_decode_list_viewport_hookup_pin_dto(
+    dynamic raw,
+  );
+
+  @protected
   List<ViewportSlotPinDto> dco_decode_list_viewport_slot_pin_dto(dynamic raw);
 
   @protected
@@ -258,6 +263,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ViewportHookupInputDto dco_decode_viewport_hookup_input_dto(dynamic raw);
+
+  @protected
+  ViewportHookupPinDto dco_decode_viewport_hookup_pin_dto(dynamic raw);
 
   @protected
   ViewportMetricsDto dco_decode_viewport_metrics_dto(dynamic raw);
@@ -454,6 +462,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ViewportHookupPinDto> sse_decode_list_viewport_hookup_pin_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ViewportSlotPinDto> sse_decode_list_viewport_slot_pin_dto(
     SseDeserializer deserializer,
   );
@@ -570,6 +583,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ViewportHookupInputDto sse_decode_viewport_hookup_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ViewportHookupPinDto sse_decode_viewport_hookup_pin_dto(
     SseDeserializer deserializer,
   );
 
@@ -842,6 +860,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_viewport_hookup_pin_dto(
+    List<ViewportHookupPinDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_viewport_slot_pin_dto(
     List<ViewportSlotPinDto> self,
     SseSerializer serializer,
@@ -991,6 +1015,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_viewport_hookup_input_dto(
     ViewportHookupInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_viewport_hookup_pin_dto(
+    ViewportHookupPinDto self,
     SseSerializer serializer,
   );
 

@@ -25,6 +25,9 @@ class ViewportState extends Equatable {
     this.showSlotPins = true,
     this.slotPins = const [],
     this.selectedSlotCategory,
+    this.editingHookupUnitId,
+    this.hookupPins = const [],
+    this.selectedHookupSlotName,
     this.isSceneBusy = false,
     this.lastAssemblyReport,
     this.lastPartMountReport,
@@ -43,10 +46,15 @@ class ViewportState extends Equatable {
   final bool showSlotPins;
   final List<ViewportSlotPin> slotPins;
   final String? selectedSlotCategory;
+  final String? editingHookupUnitId;
+  final List<ViewportHookupPin> hookupPins;
+  final String? selectedHookupSlotName;
   final bool isSceneBusy;
   final ViewportAssemblyReport? lastAssemblyReport;
   final ViewportPartMountReport? lastPartMountReport;
   final String? errorMessage;
+
+  bool get isEditingHookups => editingHookupUnitId != null;
 
   ViewportState copyWith({
     ViewportStatus? status,
@@ -62,6 +70,11 @@ class ViewportState extends Equatable {
     List<ViewportSlotPin>? slotPins,
     String? selectedSlotCategory,
     bool clearSelectedSlot = false,
+    String? editingHookupUnitId,
+    List<ViewportHookupPin>? hookupPins,
+    String? selectedHookupSlotName,
+    bool clearHookupEdit = false,
+    bool clearSelectedHookupSlot = false,
     bool? isSceneBusy,
     ViewportAssemblyReport? lastAssemblyReport,
     ViewportPartMountReport? lastPartMountReport,
@@ -84,6 +97,13 @@ class ViewportState extends Equatable {
       selectedSlotCategory: clearSelectedSlot
           ? null
           : (selectedSlotCategory ?? this.selectedSlotCategory),
+      editingHookupUnitId: clearHookupEdit
+          ? null
+          : (editingHookupUnitId ?? this.editingHookupUnitId),
+      hookupPins: clearHookupEdit ? const [] : (hookupPins ?? this.hookupPins),
+      selectedHookupSlotName: (clearHookupEdit || clearSelectedHookupSlot)
+          ? null
+          : (selectedHookupSlotName ?? this.selectedHookupSlotName),
       isSceneBusy: isSceneBusy ?? this.isSceneBusy,
       lastAssemblyReport: clearSceneReports
           ? null
@@ -109,6 +129,9 @@ class ViewportState extends Equatable {
         showSlotPins,
         slotPins,
         selectedSlotCategory,
+        editingHookupUnitId,
+        hookupPins,
+        selectedHookupSlotName,
         isSceneBusy,
         lastAssemblyReport,
         lastPartMountReport,

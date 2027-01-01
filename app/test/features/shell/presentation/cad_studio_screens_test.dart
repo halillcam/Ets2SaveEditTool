@@ -448,10 +448,12 @@ void main() {
       ],
     );
 
+    final setupRepo = _MockSetupRepo();
     final garageCubit = GarageCubit(repository: saveRepo);
     final profileCubit = ProfileCubit(repository: profileRepo);
     final catalogCubit = CatalogCubit(repository: catalogRepo);
     final editorCubit = EditorCubit(repository: saveRepo);
+    final setupCubit = SetupCubit(repository: setupRepo);
     final viewportCubit = ViewportCubit(
       repository: viewportRepo,
       frameInterval: const Duration(hours: 1),
@@ -470,6 +472,7 @@ void main() {
         home: Scaffold(
           body: MultiBlocProvider(
             providers: [
+              BlocProvider.value(value: setupCubit),
               BlocProvider.value(value: garageCubit),
               BlocProvider.value(value: profileCubit),
               BlocProvider.value(value: catalogCubit),
@@ -503,6 +506,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await viewportCubit.close();
+    await setupCubit.close();
     await editorCubit.close();
     await catalogCubit.close();
     await garageCubit.close();

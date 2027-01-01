@@ -30,6 +30,12 @@ class EditorRightPanel extends StatelessWidget {
     required this.catalogState,
     required this.searchController,
     required this.selectedAccessory,
+    required this.isIndexing,
+    this.previewDataPath,
+    this.editingHookupLayerLabel,
+    this.editingHookupSlotName,
+    this.hasAttachedHookup = false,
+    required this.canExportPreset,
     required this.onSelectTab,
     required this.onSelectMode,
     required this.onSearchSubmitted,
@@ -37,11 +43,16 @@ class EditorRightPanel extends StatelessWidget {
     required this.onSelectBrand,
     required this.onPickPart,
     required this.onLoadMore,
+    required this.onBuildIndexNow,
+    required this.onExitHookupMode,
+    required this.onRemoveHookup,
     required this.onApplyPaint,
     required this.onApplyCompanySkin,
     required this.onApplyAccessoryTint,
     required this.onClearAccessoryTint,
     required this.onApplyPreset,
+    required this.onExportCombo,
+    required this.onImportCombo,
   });
 
   final EditorInspectorTab activeTab;
@@ -49,6 +60,12 @@ class EditorRightPanel extends StatelessWidget {
   final CatalogState catalogState;
   final TextEditingController searchController;
   final AccessorySummary? selectedAccessory;
+  final bool isIndexing;
+  final String? previewDataPath;
+  final String? editingHookupLayerLabel;
+  final String? editingHookupSlotName;
+  final bool hasAttachedHookup;
+  final bool canExportPreset;
   final ValueChanged<EditorInspectorTab> onSelectTab;
   final ValueChanged<EditorMode> onSelectMode;
   final ValueChanged<String> onSearchSubmitted;
@@ -56,6 +73,9 @@ class EditorRightPanel extends StatelessWidget {
   final ValueChanged<String?> onSelectBrand;
   final ValueChanged<CatalogItem> onPickPart;
   final VoidCallback onLoadMore;
+  final VoidCallback onBuildIndexNow;
+  final VoidCallback onExitHookupMode;
+  final VoidCallback onRemoveHookup;
   final void Function({
     required RgbColor baseColor,
     required RgbColor flipColor,
@@ -68,6 +88,8 @@ class EditorRightPanel extends StatelessWidget {
   final ValueChanged<RgbColor> onApplyAccessoryTint;
   final VoidCallback onClearAccessoryTint;
   final ValueChanged<HybridPreset> onApplyPreset;
+  final VoidCallback onExportCombo;
+  final VoidCallback onImportCombo;
 
   @override
   Widget build(BuildContext context) {
@@ -195,12 +217,20 @@ class EditorRightPanel extends StatelessWidget {
                   searchController: searchController,
                   activeBrand: catalogState.query.brand,
                   isFreeHybrid: isFreeHybrid,
+                  isIndexing: isIndexing,
+                  previewDataPath: previewDataPath,
+                  editingHookupLayerLabel: editingHookupLayerLabel,
+                  editingHookupSlotName: editingHookupSlotName,
+                  hasAttachedHookup: hasAttachedHookup,
                   onSearchSubmitted: onSearchSubmitted,
                   onClearSlot: onClearSlot,
                   onSelectBrand: onSelectBrand,
                   onPickPart: onPickPart,
                   onLoadMore: onLoadMore,
+                  onBuildIndexNow: onBuildIndexNow,
                   onOpenPaintTab: () => onSelectTab(EditorInspectorTab.paint),
+                  onExitHookupMode: onExitHookupMode,
+                  onRemoveHookup: onRemoveHookup,
                 ),
               EditorInspectorTab.paint => PaintControlsTab(
                   selectedAccessory: selectedAccessory,
@@ -212,7 +242,10 @@ class EditorRightPanel extends StatelessWidget {
                 ),
               EditorInspectorTab.presets => PresetsTab(
                   presets: catalogState.presets,
+                  canExport: canExportPreset,
                   onApplyPreset: onApplyPreset,
+                  onExportCombo: onExportCombo,
+                  onImportCombo: onImportCombo,
                 ),
             },
           ),

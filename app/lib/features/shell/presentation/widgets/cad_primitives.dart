@@ -288,10 +288,12 @@ class CadSecondaryButton extends StatelessWidget {
                 Icon(icon, size: AppSizes.iconSm, color: fgColor),
                 const SizedBox(width: AppSpacing.xs),
               ],
-              Text(
-                label,
-                style: AppTypography.labelLg.copyWith(color: fgColor),
-                overflow: TextOverflow.ellipsis,
+              Flexible(
+                child: Text(
+                  label,
+                  style: AppTypography.labelLg.copyWith(color: fgColor),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),

@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../garage/data/garage_models.dart';
+import '../data/editor_models.dart';
 
 /// Editing compatibility mode.
 enum EditorMode {
@@ -32,6 +33,9 @@ class EditorState extends Equatable {
     this.lastActionLabel,
     this.lastExportedSnippet,
     this.lastImportStackedSlots = const [],
+    this.pendingPreview,
+    this.editingHookupUnitId,
+    this.editingHookupSlotName,
     this.lastCommit,
     this.errorMessage,
   });
@@ -48,10 +52,14 @@ class EditorState extends Equatable {
   final String? lastActionLabel;
   final String? lastExportedSnippet;
   final List<String> lastImportStackedSlots;
+  final TryOnPreview? pendingPreview;
+  final String? editingHookupUnitId;
+  final String? editingHookupSlotName;
   final SaveCommitResult? lastCommit;
   final String? errorMessage;
 
   bool get isFreeSaveEdit => mode == EditorMode.freeSaveEdit;
+  bool get isEditingHookups => editingHookupUnitId != null;
 
   EditorState copyWith({
     EditorStatus? status,
@@ -70,6 +78,11 @@ class EditorState extends Equatable {
     String? lastExportedSnippet,
     bool clearLastExportedSnippet = false,
     List<String>? lastImportStackedSlots,
+    TryOnPreview? pendingPreview,
+    bool clearPendingPreview = false,
+    String? editingHookupUnitId,
+    String? editingHookupSlotName,
+    bool clearHookupEdit = false,
     SaveCommitResult? lastCommit,
     bool clearLastCommit = false,
     String? errorMessage,
@@ -93,6 +106,15 @@ class EditorState extends Equatable {
           : (lastExportedSnippet ?? this.lastExportedSnippet),
       lastImportStackedSlots:
           lastImportStackedSlots ?? this.lastImportStackedSlots,
+      pendingPreview: clearPendingPreview
+          ? null
+          : (pendingPreview ?? this.pendingPreview),
+      editingHookupUnitId: clearHookupEdit
+          ? null
+          : (editingHookupUnitId ?? this.editingHookupUnitId),
+      editingHookupSlotName: clearHookupEdit
+          ? null
+          : (editingHookupSlotName ?? this.editingHookupSlotName),
       lastCommit: clearLastCommit ? null : (lastCommit ?? this.lastCommit),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
@@ -112,6 +134,9 @@ class EditorState extends Equatable {
         lastActionLabel,
         lastExportedSnippet,
         lastImportStackedSlots,
+        pendingPreview,
+        editingHookupUnitId,
+        editingHookupSlotName,
         lastCommit,
         errorMessage,
       ];

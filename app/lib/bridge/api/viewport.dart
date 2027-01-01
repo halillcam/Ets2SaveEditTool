@@ -8,7 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `ensure_session_vfs`, `from_parts`, `open_lazy_vfs`, `parse_rgb_opt`, `session_mutex`, `to_accessory_summary`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ViewportSession`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Initializes the DX12 `wgpu` renderer, registers the zero-copy Flutter texture,
 /// renders the first frame, and returns the Flutter external texture ID.
@@ -127,6 +127,10 @@ void clearViewportCaches() =>
 /// Returns screen-space projected interactive slot pins for the active camera mode.
 List<ViewportSlotPinDto> getProjectedSlotPins() =>
     RustLib.instance.api.crateApiViewportGetProjectedSlotPins();
+
+/// Returns screen-space projected `slot_0..N` hookup pins strictly for one mounted layer `unit_id`.
+List<ViewportHookupPinDto> getProjectedHookupPins({required String unitId}) =>
+    RustLib.instance.api.crateApiViewportGetProjectedHookupPins(unitId: unitId);
 
 /// Renders the next frame, notifies Flutter's compositor, and returns telemetry.
 ViewportMetricsDto tickViewportFrame() =>
@@ -254,6 +258,50 @@ class ViewportHookupInputDto {
           runtimeType == other.runtimeType &&
           slotName == other.slotName &&
           slotHookup == other.slotHookup;
+}
+
+/// Screen-space projected sub-slot (`slot_0..N`) hookup pin belonging to one layer `unit_id`.
+class ViewportHookupPinDto {
+  final String ownerUnitId;
+  final String slotName;
+  final double u;
+  final double v;
+  final double depth;
+  final bool inFront;
+  final String? attachedHookup;
+
+  const ViewportHookupPinDto({
+    required this.ownerUnitId,
+    required this.slotName,
+    required this.u,
+    required this.v,
+    required this.depth,
+    required this.inFront,
+    this.attachedHookup,
+  });
+
+  @override
+  int get hashCode =>
+      ownerUnitId.hashCode ^
+      slotName.hashCode ^
+      u.hashCode ^
+      v.hashCode ^
+      depth.hashCode ^
+      inFront.hashCode ^
+      attachedHookup.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ViewportHookupPinDto &&
+          runtimeType == other.runtimeType &&
+          ownerUnitId == other.ownerUnitId &&
+          slotName == other.slotName &&
+          u == other.u &&
+          v == other.v &&
+          depth == other.depth &&
+          inFront == other.inFront &&
+          attachedHookup == other.attachedHookup;
 }
 
 /// Frame timing and hardware metadata mirrored to Dart.

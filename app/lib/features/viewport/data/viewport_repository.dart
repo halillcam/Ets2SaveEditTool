@@ -166,6 +166,40 @@ class ViewportSlotPin extends Equatable {
       ];
 }
 
+/// Screen-space projected sub-slot (`slot_0..N`) hookup pin strictly for one layer `unit_id`.
+class ViewportHookupPin extends Equatable {
+  const ViewportHookupPin({
+    required this.ownerUnitId,
+    required this.slotName,
+    required this.u,
+    required this.v,
+    required this.depth,
+    required this.inFront,
+    this.attachedHookup,
+  });
+
+  final String ownerUnitId;
+  final String slotName;
+  final double u;
+  final double v;
+  final double depth;
+  final bool inFront;
+  final String? attachedHookup;
+
+  bool get isOccupied => attachedHookup != null && attachedHookup!.isNotEmpty;
+
+  @override
+  List<Object?> get props => [
+        ownerUnitId,
+        slotName,
+        u,
+        v,
+        depth,
+        inFront,
+        attachedHookup,
+      ];
+}
+
 /// Summary returned after assembling a full vehicle from a save file.
 class ViewportAssemblyReport extends Equatable {
   const ViewportAssemblyReport({
@@ -375,6 +409,9 @@ abstract class ViewportRepository {
 
   /// Fetches screen-space projected interactive slot pins for the active camera mode.
   Future<List<ViewportSlotPin>> getProjectedSlotPins();
+
+  /// Fetches screen-space projected `slot_0..N` hookup pins strictly for one layer `unitId`.
+  Future<List<ViewportHookupPin>> getProjectedHookupPins(String unitId);
 
   /// Renders a frame when requested or fetches the latest telemetry snapshot.
   Future<ViewportMetrics> tickAndGetMetrics();

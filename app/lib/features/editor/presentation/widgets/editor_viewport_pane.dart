@@ -4,15 +4,19 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_padding.dart';
 import '../../../../core/constants/app_sizes.dart';
+import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../viewport/cubit/viewport_cubit.dart';
 import '../../../viewport/cubit/viewport_state.dart';
 import '../../../viewport/data/viewport_repository.dart';
 import '../../../viewport/presentation/widgets/viewport_gesture_layer.dart';
+import '../../../viewport/presentation/widgets/viewport_hookup_pins_overlay.dart';
 import '../../../viewport/presentation/widgets/viewport_hud_controls.dart';
 import '../../../viewport/presentation/widgets/viewport_slot_pins_overlay.dart';
 import '../../../viewport/presentation/widgets/viewport_status_view.dart';
 import '../../../viewport/presentation/widgets/viewport_texture_view.dart';
+import '../../data/editor_models.dart';
+import 'try_on_action_bar.dart';
 
 /// Central live DX12 3D viewport pane with fine-grained `BlocSelector` isolation.
 ///
@@ -22,9 +26,19 @@ class EditorViewportPane extends StatefulWidget {
   const EditorViewportPane({
     super.key,
     required this.onSlotPinTap,
+    required this.onHookupPinTap,
+    this.pendingPreview,
+    required this.onPreviewReplace,
+    required this.onPreviewAddStackLayer,
+    required this.onPreviewCancel,
   });
 
   final ValueChanged<ViewportSlotPin> onSlotPinTap;
+  final ValueChanged<ViewportHookupPin> onHookupPinTap;
+  final TryOnPreview? pendingPreview;
+  final VoidCallback onPreviewReplace;
+  final VoidCallback onPreviewAddStackLayer;
+  final VoidCallback onPreviewCancel;
 
   @override
   State<EditorViewportPane> createState() => _EditorViewportPaneState();
@@ -110,14 +124,27 @@ class _EditorViewportPaneState extends State<EditorViewportPane> {
                       bool show,
                       List<ViewportSlotPin> pins,
                       String? selected,
+                      String? editingHookupUnitId,
+                      List<ViewportHookupPin> hookupPins,
+                      String? selectedHookupSlotName,
                     })
                   >(
                     selector: (s) => (
                       show: s.showSlotPins,
                       pins: s.slotPins,
                       selected: s.selectedSlotCategory,
+                      editingHookupUnitId: s.editingHookupUnitId,
+                      hookupPins: s.hookupPins,
+                      selectedHookupSlotName: s.selectedHookupSlotName,
                     ),
                     builder: (_, slice) {
+                      if (slice.editingHookupUnitId != null) {
+                        return ViewportHookupPinsOverlay(
+                          pins: slice.hookupPins,
+                          selectedSlotName: slice.selectedHookupSlotName,
+                          onPinTap: widget.onHookupPinTap,
+                        );
+                      }
                       if (!slice.show) {
                         return const SizedBox.shrink();
                       }
@@ -179,30 +206,44 @@ class _EditorViewportPaneState extends State<EditorViewportPane> {
                     bottom: AppSizes.radiusLg + 2,
                     left: 0,
                     right: 0,
-                    child: Center(
-                      child: BlocSelector<
-                        ViewportCubit,
-                        ViewportState,
-                        ({
-                          ViewportCameraPreset preset,
-                          ViewportCameraMode mode,
-                          bool showPins,
-                        })
-                      >(
-                        selector: (s) => (
-                          preset: s.activePreset,
-                          mode: s.cameraMode,
-                          showPins: s.showSlotPins,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (widget.pendingPreview != null) ...[
+                          TryOnActionBar(
+                            preview: widget.pendingPreview!,
+                            onReplace: widget.onPreviewReplace,
+                            onAddAsStackLayer: widget.onPreviewAddStackLayer,
+                            onCancel: widget.onPreviewCancel,
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                        ],
+                        Center(
+                          child: BlocSelector<
+                            ViewportCubit,
+                            ViewportState,
+                            ({
+                              ViewportCameraPreset preset,
+                              ViewportCameraMode mode,
+                              bool showPins,
+                            })
+                          >(
+                            selector: (s) => (
+                              preset: s.activePreset,
+                              mode: s.cameraMode,
+                              showPins: s.showSlotPins,
+                            ),
+                            builder: (_, slice) => ViewportPresetBar(
+                              activePreset: slice.preset,
+                              cameraMode: slice.mode,
+                              showSlotPins: slice.showPins,
+                              onSelectPreset: cubit.setCameraPreset,
+                              onToggleSlotPins: cubit.toggleSlotPins,
+                              onResetCamera: cubit.resetCamera,
+                            ),
+                          ),
                         ),
-                        builder: (_, slice) => ViewportPresetBar(
-                          activePreset: slice.preset,
-                          cameraMode: slice.mode,
-                          showSlotPins: slice.showPins,
-                          onSelectPreset: cubit.setCameraPreset,
-                          onToggleSlotPins: cubit.toggleSlotPins,
-                          onResetCamera: cubit.resetCamera,
-                        ),
-                      ),
+                      ],
                     ),
                   ),
                   if (state.isSceneBusy)

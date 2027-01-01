@@ -141,6 +141,7 @@ pub fn build_or_reuse_catalog(
 
     let mut item_batch: Vec<CatalogItemRecord> = Vec::with_capacity(BATCH_SIZE);
     let mut company_batch: Vec<CompanyRecord> = Vec::with_capacity(256);
+    let mut seen_hookups: HashSet<String> = HashSet::new();
     let mut total_items_indexed = 0usize;
     let total_active = active_mounts.len();
 
@@ -171,6 +172,16 @@ pub fn build_or_reuse_catalog(
                 &mut visited_dirs,
                 &mut file_paths,
             );
+            if *root == "def/vehicle/addon_hookups" {
+                if let Ok(Some(listing)) = vfs.list_dir_in_mount(mount_idx, "def/vehicle") {
+                    for file in listing.files {
+                        let lower = file.to_ascii_lowercase();
+                        if lower.starts_with("addon_hookup_storage") && lower.ends_with(".sii") {
+                            file_paths.push(format!("def/vehicle/{file}"));
+                        }
+                    }
+                }
+            }
 
             for vpath in file_paths {
                 if *root == "def/company" {
@@ -197,10 +208,41 @@ pub fn build_or_reuse_catalog(
                 };
 
                 let units = parse_def_with_includes(&text, &vpath, &mut vfs);
-                let classification = classify_def_path(&vpath);
-                let canonical_path = format!("/{vpath}");
+                let classification = if *root == "def/vehicle/addon_hookups" {
+                    PathClassification {
+                        vehicle_kind: "truck".to_owned(),
+                        brand: "shared".to_owned(),
+                        category: "addon_hookup".to_owned(),
+                        slot: "addon_hookup".to_owned(),
+                        is_company_paint: false,
+                        company_id: None,
+                    }
+                } else {
+                    classify_def_path(&vpath)
+                };
+                let is_hookup_root = *root == "def/vehicle/addon_hookups";
 
-                if let Some(unit) = units.into_iter().next() {
+                let units_to_index: Vec<_> = if is_hookup_root {
+                    units
+                        .into_iter()
+                        .filter(|u| u.unit_type == "accessory_hookup_data")
+                        .collect()
+                } else {
+                    units.into_iter().take(1).collect()
+                };
+
+                for unit in units_to_index {
+                    if is_hookup_root {
+                        let hookup_key = unit.unit_name.to_ascii_lowercase();
+                        if !seen_hookups.insert(hookup_key) {
+                            continue;
+                        }
+                    }
+                    let canonical_path = if is_hookup_root {
+                        format!("/{vpath}#{}", unit.unit_name)
+                    } else {
+                        format!("/{vpath}")
+                    };
                     let is_company_paint = classification.is_company_paint
                         || vpath.contains("/company_paint_job/");
                     let company_id = classification.company_id.clone().or_else(|| {
@@ -214,9 +256,16 @@ pub fn build_or_reuse_catalog(
                         .name
                         .filter(|n| !n.trim().is_empty())
                         .unwrap_or_else(|| {
-                            file_stem(&vpath)
-                                .unwrap_or(&unit.unit_name)
-                                .to_owned()
+                            if is_hookup_root {
+                                unit.unit_name
+                                    .strip_suffix(".addon_hookup")
+                                    .unwrap_or(&unit.unit_name)
+                                    .to_owned()
+                            } else {
+                                file_stem(&vpath)
+                                    .unwrap_or(&unit.unit_name)
+                                    .to_owned()
+                            }
                         });
                     let paint = if !unit.paint.is_empty() {
                         Some(unit.paint)
@@ -225,10 +274,10 @@ pub fn build_or_reuse_catalog(
                     };
 
                     item_batch.push(CatalogItemRecord {
-                        vehicle_kind: classification.vehicle_kind,
-                        brand: classification.brand,
-                        category: classification.category,
-                        slot: classification.slot,
+                        vehicle_kind: classification.vehicle_kind.clone(),
+                        brand: classification.brand.clone(),
+                        category: classification.category.clone(),
+                        slot: classification.slot.clone(),
                         unit_type: unit.unit_type,
                         unit_name: unit.unit_name,
                         data_path: canonical_path,
@@ -313,7 +362,8 @@ fn collect_sii_files_in_mount(
     for file in listing.files {
         let lower = file.to_ascii_lowercase();
         let is_def_file = lower.ends_with(".sii")
-            || (norm == "def/company" && lower.ends_with(".sui"));
+            || ((norm == "def/company" || norm.starts_with("def/vehicle/addon_hookups"))
+                && lower.ends_with(".sui"));
         if is_def_file {
             out_files.push(format!("{norm}/{file}"));
         }

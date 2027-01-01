@@ -225,6 +225,52 @@ mod tests {
     }
 
     #[test]
+    fn derives_trailer_body_chassis_and_company_paint_slots() {
+        assert_eq!(
+            derive_slot_category(
+                "vehicle_accessory",
+                "/def/vehicle/trailer_owned/kogel.cool/body/reefer_13.sii"
+            ),
+            "body"
+        );
+        assert_eq!(
+            derive_slot_category(
+                "vehicle_accessory",
+                "/def/vehicle/trailer/schmitz_sko/accessory/body.sii"
+            ),
+            "body"
+        );
+        assert_eq!(
+            derive_slot_category(
+                "vehicle_accessory",
+                "/def/vehicle/trailer/krone/profiliner/chassis.sii"
+            ),
+            "chassis"
+        );
+        assert_eq!(
+            derive_slot_category(
+                "vehicle_accessory",
+                "/def/vehicle/trailer/schmitz_sko/cool_3_13.sii"
+            ),
+            "chassis"
+        );
+        assert_eq!(
+            derive_slot_category(
+                "vehicle_paint_job_accessory",
+                "/def/vehicle/trailer/scs_box/curtain_sider/company_paint_job/c_navale.sii"
+            ),
+            "paint_job"
+        );
+        assert_eq!(
+            derive_slot_category(
+                "vehicle_wheel_accessory",
+                "/def/vehicle/trailer_wheel/r_disc/disc_120_02_paint.sii"
+            ),
+            "wheel"
+        );
+    }
+
+    #[test]
     fn decodes_synthetic_bsii_v2_and_scsc_wrapped_bsii() {
         let bsii = build_synthetic_bsii_v2();
         let text = decode_sii_to_text(&bsii).expect("BSII decodes");

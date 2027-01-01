@@ -7,7 +7,7 @@ use anyhow::{Result, anyhow};
 use flutter_rust_bridge::frb;
 use renderer_wgpu::{
     AssemblyReport, CameraMode, CameraPreset, CpuAssetCacheStats, FrameTelemetry, PartMountReport,
-    ProjectedSlotPin, SceneRenderer, SceneStats, VehicleAssembler,
+    ProjectedHookupPin, ProjectedSlotPin, SceneRenderer, SceneStats, VehicleAssembler,
 };
 use scs_archive::{ScsVfs, detect_ets2_installation, validate_ets2_directory};
 use sii_codec::{AccessorySummary, SiiDocument, SlotHookupPair};
@@ -199,6 +199,32 @@ impl From<ProjectedSlotPin> for ViewportSlotPinDto {
             is_interior: value.is_interior,
             mounted_count: value.mounted_count as u32,
             is_stacked: value.is_stacked,
+        }
+    }
+}
+
+/// Screen-space projected sub-slot (`slot_0..N`) hookup pin belonging to one layer `unit_id`.
+#[derive(Debug, Clone)]
+pub struct ViewportHookupPinDto {
+    pub owner_unit_id: String,
+    pub slot_name: String,
+    pub u: f32,
+    pub v: f32,
+    pub depth: f32,
+    pub in_front: bool,
+    pub attached_hookup: Option<String>,
+}
+
+impl From<ProjectedHookupPin> for ViewportHookupPinDto {
+    fn from(value: ProjectedHookupPin) -> Self {
+        Self {
+            owner_unit_id: value.owner_unit_id,
+            slot_name: value.slot_name,
+            u: value.u,
+            v: value.v,
+            depth: value.depth,
+            in_front: value.in_front,
+            attached_hookup: value.attached_hookup,
         }
     }
 }
@@ -800,6 +826,33 @@ pub fn get_projected_slot_pins() -> Result<Vec<ViewportSlotPinDto>> {
     Ok(session
         .assembler
         .projected_slot_pins(&session.renderer)
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// Returns screen-space projected `slot_0..N` hookup pins strictly for one mounted layer `unit_id`.
+#[frb(sync)]
+pub fn get_projected_hookup_pins(unit_id: String) -> Result<Vec<ViewportHookupPinDto>> {
+    let mut guard = session_mutex()
+        .lock()
+        .map_err(|_| anyhow!("viewport state lock poisoned"))?;
+    let session = guard
+        .as_mut()
+        .ok_or_else(|| anyhow!("viewport is not initialized"))?;
+    let _ = ensure_session_vfs(session, None, None)?;
+    let ViewportSession {
+        renderer,
+        assembler,
+        vfs,
+        ..
+    } = session;
+    let vfs = vfs
+        .as_mut()
+        .ok_or_else(|| anyhow!("ETS2 asset VFS is not configured"))?;
+
+    Ok(assembler
+        .projected_hookup_pins(renderer, vfs, &unit_id)
         .into_iter()
         .map(Into::into)
         .collect())

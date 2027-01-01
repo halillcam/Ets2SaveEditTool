@@ -18,8 +18,10 @@ class MountedSlotsTree extends StatefulWidget {
     required this.vehicle,
     required this.selectedSlotCategory,
     required this.selectedAccessoryId,
+    required this.editingHookupUnitId,
     required this.onSelectSlot,
     required this.onSelectAccessory,
+    required this.onEditHookups,
     required this.onTintAccessory,
     required this.onRemoveAccessory,
   });
@@ -27,8 +29,10 @@ class MountedSlotsTree extends StatefulWidget {
   final VehicleSummary? vehicle;
   final String? selectedSlotCategory;
   final String? selectedAccessoryId;
+  final String? editingHookupUnitId;
   final ValueChanged<String> onSelectSlot;
   final ValueChanged<AccessorySummary> onSelectAccessory;
+  final ValueChanged<AccessorySummary> onEditHookups;
   final ValueChanged<AccessorySummary> onTintAccessory;
   final ValueChanged<AccessorySummary> onRemoveAccessory;
 
@@ -145,6 +149,7 @@ class _MountedSlotsTreeState extends State<MountedSlotsTree> {
                         selected: isSelected,
                         expanded: isExpanded,
                         selectedAccessoryId: widget.selectedAccessoryId,
+                        editingHookupUnitId: widget.editingHookupUnitId,
                         onToggleExpand: () {
                           setState(() {
                             if (isExpanded) {
@@ -156,6 +161,7 @@ class _MountedSlotsTreeState extends State<MountedSlotsTree> {
                           widget.onSelectSlot(slotKey);
                         },
                         onSelectAccessory: widget.onSelectAccessory,
+                        onEditHookups: widget.onEditHookups,
                         onTintAccessory: widget.onTintAccessory,
                         onRemoveAccessory: widget.onRemoveAccessory,
                       );
@@ -176,8 +182,10 @@ class _SlotGroupCard extends StatelessWidget {
     required this.selected,
     required this.expanded,
     required this.selectedAccessoryId,
+    required this.editingHookupUnitId,
     required this.onToggleExpand,
     required this.onSelectAccessory,
+    required this.onEditHookups,
     required this.onTintAccessory,
     required this.onRemoveAccessory,
   });
@@ -187,8 +195,10 @@ class _SlotGroupCard extends StatelessWidget {
   final bool selected;
   final bool expanded;
   final String? selectedAccessoryId;
+  final String? editingHookupUnitId;
   final VoidCallback onToggleExpand;
   final ValueChanged<AccessorySummary> onSelectAccessory;
+  final ValueChanged<AccessorySummary> onEditHookups;
   final ValueChanged<AccessorySummary> onTintAccessory;
   final ValueChanged<AccessorySummary> onRemoveAccessory;
 
@@ -289,7 +299,9 @@ class _SlotGroupCard extends StatelessWidget {
                         index: i,
                         isStacked: isStacked,
                         selected: selectedAccessoryId == items[i].unitId,
+                        isEditingHookups: editingHookupUnitId == items[i].unitId,
                         onSelect: () => onSelectAccessory(items[i]),
+                        onEditHookups: () => onEditHookups(items[i]),
                         onTint: () => onTintAccessory(items[i]),
                         onRemove: () => onRemoveAccessory(items[i]),
                       ),
@@ -309,7 +321,9 @@ class _AccessoryTreeItem extends StatelessWidget {
     required this.index,
     required this.isStacked,
     required this.selected,
+    required this.isEditingHookups,
     required this.onSelect,
+    required this.onEditHookups,
     required this.onTint,
     required this.onRemove,
   });
@@ -318,13 +332,16 @@ class _AccessoryTreeItem extends StatelessWidget {
   final int index;
   final bool isStacked;
   final bool selected;
+  final bool isEditingHookups;
   final VoidCallback onSelect;
+  final VoidCallback onEditHookups;
   final VoidCallback onTint;
   final VoidCallback onRemove;
 
   bool get _isCoreSlot =>
       accessory.slotCategory == 'chassis' ||
       accessory.slotCategory == 'cabin' ||
+      accessory.slotCategory == 'body' ||
       accessory.slotCategory == 'engine' ||
       accessory.slotCategory == 'transmission';
 
@@ -368,6 +385,16 @@ class _AccessoryTreeItem extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                if (!_isCoreSlot)
+                  _TinyActionIcon(
+                    key: ValueKey('edit_hookups_${accessory.unitId}'),
+                    icon: Icons.hub_outlined,
+                    tooltip: AppStrings.editorEditHookups,
+                    hoverColor: isEditingHookups
+                        ? AppColors.primaryContainer
+                        : AppColors.tertiary,
+                    onTap: onEditHookups,
+                  ),
                 _TinyActionIcon(
                   icon: Icons.palette_outlined,
                   tooltip: 'Tint part',
@@ -426,6 +453,7 @@ class _AccessoryTreeItem extends StatelessWidget {
 
 class _TinyActionIcon extends StatelessWidget {
   const _TinyActionIcon({
+    super.key,
     required this.icon,
     required this.tooltip,
     required this.onTap,

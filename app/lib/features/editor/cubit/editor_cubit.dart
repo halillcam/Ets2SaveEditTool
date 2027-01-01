@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../garage/data/garage_models.dart';
 import '../../garage/data/save_repository.dart';
+import '../data/editor_models.dart';
 import 'editor_state.dart';
 
 /// Manages accessory editing, paint jobs, hookups, stacked slots, snippet
@@ -29,10 +30,48 @@ class EditorCubit extends Cubit<EditorState> {
         clearLastActionLabel: true,
         clearLastExportedSnippet: true,
         lastImportStackedSlots: const [],
+        clearPendingPreview: true,
+        clearHookupEdit: true,
         clearLastCommit: true,
         clearError: true,
       ),
     );
+  }
+
+  /// Stores a pending 3D try-on preview before the user commits Replace / Stack Layer.
+  void setPendingPreview(TryOnPreview preview) {
+    emit(state.copyWith(pendingPreview: preview, clearError: true));
+  }
+
+  /// Clears any pending try-on preview without mutating the save AST.
+  void clearPendingPreview() {
+    if (state.pendingPreview != null) {
+      emit(state.copyWith(clearPendingPreview: true));
+    }
+  }
+
+  /// Enters per-layer sub-slot (`slot_0..N`) hookup editing mode for one accessory `unitId`.
+  void enterHookupEditMode(String unitId) {
+    emit(
+      state.copyWith(
+        editingHookupUnitId: unitId,
+        editingHookupSlotName: null,
+        clearPendingPreview: true,
+        clearError: true,
+      ),
+    );
+  }
+
+  /// Selects a specific `slot_N` pin inside the active hookup editing layer.
+  void selectHookupSlot(String? slotName) {
+    emit(state.copyWith(editingHookupSlotName: slotName));
+  }
+
+  /// Exits per-layer hookup editing mode back to main vehicle slot pins.
+  void exitHookupEditMode() {
+    if (state.editingHookupUnitId != null || state.editingHookupSlotName != null) {
+      emit(state.copyWith(clearHookupEdit: true));
+    }
   }
 
   /// Switches between Compatible Mode and Free Save-Edit Mode.

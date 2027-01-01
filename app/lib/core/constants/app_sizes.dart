@@ -43,6 +43,10 @@ abstract final class AppSizes {
   static const double slotPinInnerDot = 6;
   static const double slotPinStackBadgeOffset = 14;
   static const double slotPinLabelOffsetY = 20;
+  static const double hookupPinSize = 14;
+  static const double hookupPinSelectedSize = 18;
+  static const double hookupPinHitSize = 28;
+  static const double tryOnBarMaxWidth = 620;
 
   // Cards, inputs, dialogs, swatches.
   static const double fleetCardMinWidth = 300;

@@ -160,7 +160,43 @@ abstract final class AppStrings {
   static const String editorLoadMore = 'Load More';
   static const String editorNoCatalogItems =
       'No catalog items match your filters. Run Setup Indexer first if empty.';
+  static const String editorCacheMissingTitle = 'Catalog Index Not Loaded';
+  static const String editorCacheMissingBody =
+      'Local catalog.sqlite cache is missing or outdated. Build the index now '
+      'to browse all 27 truck brands, trailers, and addon hookups.';
+  static const String editorBuildIndexNow = 'Build Index Now';
+  static const String editorIndexingNow = 'Indexing local ETS2 files...';
   static const String editorNoPresets = 'No hybrid JSON presets loaded.';
+  static const String editorPreviewPrefix = '3D Preview';
+  static const String editorTryOnReplace = 'Replace';
+  static const String editorTryOnMount = 'Mount';
+  static const String editorTryOnAddLayer = '+ Add as Stack Layer';
+  static const String editorTryOnCancel = 'Cancel Preview';
+  static const String editorEditHookups = 'Edit Hookups';
+  static const String editorHookupModeLabel = 'Hookup Editor';
+  static const String editorHookupExit = 'Exit Hookups';
+  static const String editorHookupRemove = 'Remove Hookup';
+  static const String editorHookupPickHint =
+      'Click a slot_N pin on the 3D layer to attach or remove hookups.';
+  static const String editorHookupNoPins =
+      'This part has no slot_0..N hookup locators.';
+  static const String editorCompanySkinApplied = 'Company paint applied to 3D';
+  static const String editorCompanySkinFallback =
+      'Filtered catalog for company paint';
+  static const String editorPresetExport = 'Export Combo';
+  static const String editorPresetImport = 'Import & Apply';
+  static const String editorPresetExportTitle = 'Export Combo as JSON Preset';
+  static const String editorPresetImportTitle = 'Import & Apply JSON Preset';
+  static const String editorPresetSaveJson = 'Save JSON File';
+  static const String editorPresetNameHint = 'Preset name';
+  static const String editorPresetDescHint = 'Short description (optional)';
+  static const String editorPresetImportHint =
+      'Paste a schema_version 1 PresetCollection JSON document to validate '
+      'and apply onto the active vehicle.';
+  static const String editorPresetSavedPrefix = 'Preset saved:';
+  static const String editorPresetAppliedPrefix = 'Applied preset:';
+  static const String editorTmpSafe = 'TMP Safe';
+  static const String editorTmpWarningTitle = 'TruckersMP Advisory';
   static const String editorPaintBaseSection =
       'Base Color & Metallic Flip/Flake';
   static const String editorPaintMaskSection = '3-Channel Mask (R / G / B)';
@@ -320,5 +356,48 @@ abstract final class AppStrings {
     final gi = (g.clamp(0.0, 1.0) * 255).round().toRadixString(16).padLeft(2, '0');
     final bi = (b.clamp(0.0, 1.0) * 255).round().toRadixString(16).padLeft(2, '0');
     return '#${(ri + gi + bi).toUpperCase()}';
+  }
+
+  static String formatBrandBadge(String rawBrand) {
+    final clean = rawBrand.trim();
+    if (clean.isEmpty) {
+      return 'Shared';
+    }
+    return clean
+        .replaceAll('.', ' ')
+        .replaceAll('_', ' ')
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .map((w) {
+          final lower = w.toLowerCase();
+          if (lower == 'daf' ||
+              lower == 'man' ||
+              lower == 'xf' ||
+              lower == 'xg' ||
+              lower == 'tgx' ||
+              lower == 'tga' ||
+              lower == 'tgs' ||
+              lower == 'fh' ||
+              lower == 'fh16' ||
+              lower == 'mp4' ||
+              lower == 's' ||
+              lower == 'r' ||
+              lower == 't') {
+            return w.toUpperCase();
+          }
+          return '${w[0].toUpperCase()}${w.substring(1)}';
+        })
+        .join(' ');
+  }
+
+  static String formatHookupPinTooltip({
+    required String slotName,
+    required String? attachedHookup,
+  }) {
+    if (attachedHookup == null || attachedHookup.isEmpty) {
+      return '$slotName (empty hookup)';
+    }
+    final shortName = attachedHookup.replaceAll('.addon_hookup', '');
+    return '$slotName -> $shortName';
   }
 }

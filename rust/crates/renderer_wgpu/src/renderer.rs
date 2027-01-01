@@ -13,7 +13,8 @@ use wgpu::util::DeviceExt;
 use crate::camera::{CameraMode, CameraPreset, OrbitCamera};
 use crate::error::RendererError;
 use crate::geometry::{
-    LineVertex, LitVertex, build_ground_grid, build_locator_gizmos, build_test_scene_mesh,
+    LineVertex, LitVertex, ShadowVertex, build_contact_shadow_quad, build_ground_grid,
+    build_locator_gizmos, build_test_scene_mesh,
 };
 use crate::gpu_assets::{
     DrawUniformData, GpuAssetManager, GpuCacheStats, GpuMesh, GpuTexture, MaterialUniformData,
@@ -27,9 +28,9 @@ use crate::dx12_shared::DxgiSharedSurface;
 const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth24Plus;
 const CLEAR_COLOR: wgpu::Color = wgpu::Color {
-    r: 0.015,
-    g: 0.020,
-    b: 0.030,
+    r: 0.045,
+    g: 0.055,
+    b: 0.072,
     a: 1.0,
 };
 
@@ -110,6 +111,7 @@ pub struct SceneRenderer {
     camera: OrbitCamera,
     solid_pipeline: wgpu::RenderPipeline,
     line_pipeline: wgpu::RenderPipeline,
+    shadow_pipeline: wgpu::RenderPipeline,
     mesh_opaque_pipeline: wgpu::RenderPipeline,
     mesh_glass_pipeline: wgpu::RenderPipeline,
     draw_bind_group_layout: wgpu::BindGroupLayout,
@@ -119,6 +121,8 @@ pub struct SceneRenderer {
     solid_index_count: u32,
     grid_vertex_buffer: wgpu::Buffer,
     grid_vertex_count: u32,
+    shadow_vertex_buffer: Option<wgpu::Buffer>,
+    shadow_vertex_count: u32,
     locator_vertex_buffer: Option<wgpu::Buffer>,
     locator_vertex_count: u32,
     locator_count: usize,
@@ -269,6 +273,7 @@ impl SceneRenderer {
 
         let solid_pipeline = create_solid_pipeline(&device, &poc_pipeline_layout, &poc_shader);
         let line_pipeline = create_line_pipeline(&device, &poc_pipeline_layout, &poc_shader);
+        let shadow_pipeline = create_shadow_pipeline(&device, &poc_pipeline_layout, &poc_shader);
         let mesh_opaque_pipeline =
             create_mesh_pipeline(&device, &mesh_pipeline_layout, &truckpaint_shader, false);
         let mesh_glass_pipeline =
@@ -295,6 +300,19 @@ impl SceneRenderer {
         });
         let grid_vertex_count = grid_vertices.len() as u32;
 
+        let default_shadow = build_contact_shadow_quad(
+            Vec3::new(-1.3, 0.0, -3.2),
+            Vec3::new(1.3, 3.6, 3.2),
+        );
+        let shadow_vertex_buffer = Some(device.create_buffer_init(
+            &wgpu::util::BufferInitDescriptor {
+                label: Some("shadow_quad_vertices"),
+                contents: bytemuck::cast_slice(&default_shadow),
+                usage: wgpu::BufferUsages::VERTEX,
+            },
+        ));
+        let shadow_vertex_count = default_shadow.len() as u32;
+
         let gpu_assets = GpuAssetManager::new(&device, &queue);
         let depth_view = create_depth_view(&device, width, height);
 
@@ -309,6 +327,7 @@ impl SceneRenderer {
             camera,
             solid_pipeline,
             line_pipeline,
+            shadow_pipeline,
             mesh_opaque_pipeline,
             mesh_glass_pipeline,
             draw_bind_group_layout,
@@ -318,6 +337,8 @@ impl SceneRenderer {
             solid_index_count,
             grid_vertex_buffer,
             grid_vertex_count,
+            shadow_vertex_buffer,
+            shadow_vertex_count,
             locator_vertex_buffer: None,
             locator_vertex_count: 0,
             locator_count: 0,
@@ -401,9 +422,18 @@ impl SceneRenderer {
         self.camera.view_proj_matrix(aspect)
     }
 
-    /// Frames the exterior camera around the given world-space bounding box.
+    /// Frames the exterior camera around the given world-space bounding box and fits the ground contact shadow.
     pub fn frame_bounds(&mut self, min: Vec3, max: Vec3) {
         self.camera.frame_bounds(min, max);
+        let quad = build_contact_shadow_quad(min, max);
+        self.shadow_vertex_count = quad.len() as u32;
+        self.shadow_vertex_buffer = Some(self.device.create_buffer_init(
+            &wgpu::util::BufferInitDescriptor {
+                label: Some("shadow_quad_vertices"),
+                contents: bytemuck::cast_slice(&quad),
+                usage: wgpu::BufferUsages::VERTEX,
+            },
+        ));
     }
 
     /// Sets the interior cabin inspection anchor point.
@@ -446,6 +476,8 @@ impl SceneRenderer {
         self.locator_vertex_buffer = None;
         self.locator_vertex_count = 0;
         self.locator_count = 0;
+        self.shadow_vertex_buffer = None;
+        self.shadow_vertex_count = 0;
     }
 
     /// Clears all cached GPU textures and meshes to release VRAM immediately.
@@ -978,11 +1010,19 @@ impl SceneRenderer {
 
         pass.set_bind_group(0, &self.uniform_bind_group, &[]);
 
-        // Ground grid is drawn in exterior mode.
+        // Ground grid and analytical soft contact shadow are drawn in exterior mode.
         if self.camera.mode() == CameraMode::Exterior {
             pass.set_pipeline(&self.line_pipeline);
             pass.set_vertex_buffer(0, self.grid_vertex_buffer.slice(..));
             pass.draw(0..self.grid_vertex_count, 0..1);
+
+            if let Some(ref shadow_vb) = self.shadow_vertex_buffer
+                && self.shadow_vertex_count > 0
+            {
+                pass.set_pipeline(&self.shadow_pipeline);
+                pass.set_vertex_buffer(0, shadow_vb.slice(..));
+                pass.draw(0..self.shadow_vertex_count, 0..1);
+            }
         }
 
         if self.draw_items.is_empty() {
@@ -996,7 +1036,12 @@ impl SceneRenderer {
             // Pass 1: Opaque meshes (dif.spec, truckpaint, lamp, chrome).
             pass.set_pipeline(&self.mesh_opaque_pipeline);
             for item in &self.draw_items {
-                if item.shader_kind == ShaderKind::Glass || !item.visibility.visible_in(mode) {
+                let is_alpha_decal = item.shader_kind == ShaderKind::DifSpec
+                    && (item.material_params.base_color[3] as u32 & 32) != 0;
+                if item.shader_kind == ShaderKind::Glass
+                    || is_alpha_decal
+                    || !item.visibility.visible_in(mode)
+                {
                     continue;
                 }
                 pass.set_bind_group(1, &item.draw_bind_group, &[]);
@@ -1006,10 +1051,14 @@ impl SceneRenderer {
                 pass.draw_indexed(0..item.mesh.index_count, 0, 0..1);
             }
 
-            // Pass 2: Alpha-blended glass meshes.
+            // Pass 2: Alpha-blended decals and glass meshes.
             pass.set_pipeline(&self.mesh_glass_pipeline);
             for item in &self.draw_items {
-                if item.shader_kind != ShaderKind::Glass || !item.visibility.visible_in(mode) {
+                let is_alpha_decal = item.shader_kind == ShaderKind::DifSpec
+                    && (item.material_params.base_color[3] as u32 & 32) != 0;
+                if (item.shader_kind != ShaderKind::Glass && !is_alpha_decal)
+                    || !item.visibility.visible_in(mode)
+                {
                     continue;
                 }
                 pass.set_bind_group(1, &item.draw_bind_group, &[]);
@@ -1234,6 +1283,63 @@ fn create_line_pipeline(
         }),
         primitive: wgpu::PrimitiveState {
             topology: wgpu::PrimitiveTopology::LineList,
+            ..Default::default()
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: DEPTH_FORMAT,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            stencil: Default::default(),
+            bias: Default::default(),
+        }),
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+fn create_shadow_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("contact_shadow_pipeline"),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some("vs_shadow"),
+            compilation_options: Default::default(),
+            buffers: &[Some(wgpu::VertexBufferLayout {
+                array_stride: std::mem::size_of::<ShadowVertex>() as wgpu::BufferAddress,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &[
+                    wgpu::VertexAttribute {
+                        offset: 0,
+                        shader_location: 0,
+                        format: wgpu::VertexFormat::Float32x3,
+                    },
+                    wgpu::VertexAttribute {
+                        offset: 12,
+                        shader_location: 1,
+                        format: wgpu::VertexFormat::Float32x2,
+                    },
+                ],
+            })],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: Some("fs_shadow"),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: COLOR_FORMAT,
+                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            cull_mode: None,
             ..Default::default()
         },
         depth_stencil: Some(wgpu::DepthStencilState {

@@ -135,6 +135,9 @@ pub struct MaterialUniformData {
     pub mask_r_color: [f32; 4],
     pub mask_g_color: [f32; 4],
     pub mask_b_color: [f32; 4],
+    /// `x` = roughness `[0.04..1.0]`, `y` = metallic `[0.0..1.0]`,
+    /// `z` = ao_strength, `w` = clearcoat_strength.
+    pub pbr_params: [f32; 4],
 }
 
 impl MaterialUniformData {
@@ -153,6 +156,47 @@ impl MaterialUniformData {
         has_base_tex: bool,
         has_mask_tex: bool,
         paint: &TruckpaintParams,
+    ) -> Self {
+        let default_pbr = match shader_kind {
+            ShaderKind::Truckpaint => [if paint.is_flipflake { 0.14 } else { 0.20 }, 0.35, 1.0, 1.0],
+            ShaderKind::Glass => [0.04, 0.04, 1.0, 0.9],
+            ShaderKind::Lamp => [0.10, 0.10, 1.0, 0.85],
+            ShaderKind::Chrome => [0.10, 0.94, 1.0, 0.5],
+            ShaderKind::DifSpec => [0.52, 0.08, 1.0, 0.0],
+        };
+        Self::build_with_pbr(
+            shader_kind,
+            diffuse,
+            specular,
+            shininess,
+            env_factor,
+            reflection,
+            tint,
+            opacity,
+            fresnel_power,
+            has_base_tex,
+            has_mask_tex,
+            paint,
+            default_pbr,
+        )
+    }
+
+    /// Builds a uniform block with explicit PBR surface parameters.
+    #[allow(clippy::too_many_arguments)]
+    pub fn build_with_pbr(
+        shader_kind: ShaderKind,
+        diffuse: [f32; 3],
+        specular: [f32; 3],
+        shininess: f32,
+        env_factor: [f32; 3],
+        reflection: f32,
+        tint: [f32; 3],
+        opacity: f32,
+        fresnel_power: f32,
+        has_base_tex: bool,
+        has_mask_tex: bool,
+        paint: &TruckpaintParams,
+        pbr_params: [f32; 4],
     ) -> Self {
         let mut flags: u32 = 0;
         if has_base_tex {
@@ -212,6 +256,7 @@ impl MaterialUniformData {
                 paint.mask_b_color[2],
                 (shader_kind as u32) as f32,
             ],
+            pbr_params,
         }
     }
 }
@@ -582,13 +627,69 @@ pub fn build_material_uniform(
     has_mask_tex: bool,
     paint: &TruckpaintParams,
 ) -> (ShaderKind, MaterialUniformData) {
+    build_material_uniform_ex(mat, has_base_tex, has_mask_tex, paint, "", "", "")
+}
+
+/// Maps an [`ScsMaterial`] plus accessory/slot/material context into its [`ShaderKind`] and PBR
+/// scalars, cleanly separating matte rubber tires from glossy chrome/metal rims and clearcoat paint.
+pub fn build_material_uniform_ex(
+    mat: &ScsMaterial,
+    has_base_tex: bool,
+    has_mask_tex: bool,
+    paint: &TruckpaintParams,
+    slot_category: &str,
+    mat_path: &str,
+    acc_data_path: &str,
+) -> (ShaderKind, MaterialUniformData) {
+    let slot_lower = slot_category.to_ascii_lowercase();
+    let path_lower = mat_path.to_ascii_lowercase();
+    let acc_lower = acc_data_path.to_ascii_lowercase();
+    let tex_hint = mat
+        .base_texture()
+        .map(|s| s.source.to_ascii_lowercase())
+        .unwrap_or_default();
+
+    let is_rubber_tire = slot_lower.contains("tire")
+        || slot_lower == "t_wheel"
+        || acc_lower.contains("/f_tire/")
+        || acc_lower.contains("/r_tire/")
+        || acc_lower.contains("/t_wheel/")
+        || acc_lower.contains("tire")
+        || path_lower.contains("tire")
+        || path_lower.contains("rubber")
+        || tex_hint.contains("tire")
+        || tex_hint.contains("rubber")
+        || tex_hint.contains("sidewall")
+        || tex_hint.contains("tyre");
+
+    let is_metal_hint = !is_rubber_tire
+        && (path_lower.contains("chrome")
+            || tex_hint.contains("chrome")
+            || path_lower.contains("steel")
+            || path_lower.contains("alum")
+            || acc_lower.contains("/f_disc/")
+            || acc_lower.contains("/r_disc/")
+            || acc_lower.contains("/f_rim/")
+            || acc_lower.contains("/r_rim/")
+            || acc_lower.contains("/f_nuts/")
+            || acc_lower.contains("/r_nuts/")
+            || acc_lower.contains("chrome")
+            || slot_lower.contains("disc")
+            || slot_lower.contains("rim")
+            || slot_lower.contains("nuts"));
+
+    let env_avg = (mat.env_factor[0] + mat.env_factor[1] + mat.env_factor[2]) / 3.0;
+    let is_high_chrome = !is_rubber_tire
+        && (path_lower.contains("chrome")
+            || tex_hint.contains("chrome")
+            || (mat.reflection > 0.78 && mat.shininess >= 72.0 && env_avg > 1.25));
+
     let kind = match mat.effect_kind() {
         MaterialEffectKind::TruckPaint => ShaderKind::Truckpaint,
         MaterialEffectKind::Glass => ShaderKind::Glass,
         MaterialEffectKind::Lamp => ShaderKind::Lamp,
         MaterialEffectKind::DifSpec | MaterialEffectKind::Other => {
-            let env_avg = (mat.env_factor[0] + mat.env_factor[1] + mat.env_factor[2]) / 3.0;
-            if env_avg > 1.2 || (mat.reflection > 0.65 && mat.shininess >= 60.0) {
+            if is_high_chrome {
                 ShaderKind::Chrome
             } else {
                 ShaderKind::DifSpec
@@ -608,20 +709,97 @@ pub fn build_material_uniform(
         effective_paint.use_alternate_uvset = true;
     }
 
+    let clamp_env = |v: [f32; 3], max_v: f32| -> [f32; 3] {
+        [
+            v[0].clamp(0.0, max_v),
+            v[1].clamp(0.0, max_v),
+            v[2].clamp(0.0, max_v),
+        ]
+    };
+
     let opacity = if kind == ShaderKind::Glass {
-        (1.0 - mat.tint_opacity).clamp(0.18, 0.85)
+        (1.0 - mat.tint_opacity).clamp(0.14, 0.56)
     } else {
         1.0
     };
     let fresnel_power = mat.fresnel[1].clamp(1.2, 6.0);
-    let reflection = mat.reflection.clamp(0.0, 2.0);
+    let (effective_spec, effective_shininess, effective_env, reflection, pbr_params) = match kind {
+        ShaderKind::Truckpaint => (
+            [
+                mat.specular[0].clamp(0.18, 0.75),
+                mat.specular[1].clamp(0.18, 0.75),
+                mat.specular[2].clamp(0.18, 0.75),
+            ],
+            mat.shininess.clamp(48.0, 128.0),
+            clamp_env(mat.env_factor, 1.0),
+            mat.reflection.clamp(0.25, 0.85),
+            [if effective_paint.is_flipflake { 0.14 } else { 0.22 }, 0.30, 1.0, 0.85],
+        ),
+        ShaderKind::Glass => (
+            [0.9, 0.9, 0.95],
+            mat.shininess.clamp(96.0, 160.0),
+            [0.85, 0.90, 0.95],
+            0.75,
+            [0.05, 0.04, 1.0, 0.85],
+        ),
+        ShaderKind::Lamp => (
+            [0.95, 0.95, 1.0],
+            mat.shininess.clamp(80.0, 140.0),
+            [0.65, 0.65, 0.72],
+            0.55,
+            [0.08, 0.10, 1.0, 0.80],
+        ),
+        ShaderKind::Chrome => (
+            [
+                mat.specular[0].clamp(0.65, 1.0),
+                mat.specular[1].clamp(0.65, 1.0),
+                mat.specular[2].clamp(0.65, 1.0),
+            ],
+            mat.shininess.clamp(96.0, 160.0),
+            clamp_env(mat.env_factor, 1.0),
+            0.95,
+            [0.10, 0.94, 1.0, 0.45],
+        ),
+        ShaderKind::DifSpec => {
+            if is_rubber_tire {
+                (
+                    [0.05, 0.05, 0.05],
+                    6.0,
+                    [0.03, 0.03, 0.03],
+                    0.03,
+                    [0.90, 0.0, 1.0, 0.0],
+                )
+            } else if is_metal_hint {
+                (
+                    [
+                        mat.specular[0].clamp(0.45, 0.95),
+                        mat.specular[1].clamp(0.45, 0.95),
+                        mat.specular[2].clamp(0.45, 0.95),
+                    ],
+                    mat.shininess.clamp(64.0, 140.0),
+                    clamp_env(mat.env_factor, 0.85),
+                    mat.reflection.clamp(0.45, 0.90),
+                    [0.20, 0.86, 1.0, 0.15],
+                )
+            } else {
+                let rough = (1.0 - (mat.shininess.clamp(4.0, 128.0) / 140.0)).clamp(0.36, 0.84);
+                (
+                    clamp_env(mat.specular, 0.70),
+                    mat.shininess.clamp(8.0, 96.0),
+                    clamp_env(mat.env_factor, 0.48),
+                    mat.reflection.clamp(0.0, 0.45),
+                    [rough, 0.04, 1.0, 0.0],
+                )
+            }
+        }
+    };
 
-    let uniform = MaterialUniformData::build(
+    let mut uniform = MaterialUniformData::build_with_pbr(
         kind,
         mat.diffuse,
-        mat.specular,
-        mat.shininess.max(4.0),
-        mat.env_factor,
+        effective_spec,
+        effective_shininess,
+        effective_env,
         reflection,
         mat.tint,
         opacity,
@@ -629,7 +807,13 @@ pub fn build_material_uniform(
         has_base_tex,
         has_mask_tex,
         &effective_paint,
+        pbr_params,
     );
+    // Bit 5 (32) marks alpha-blended decals (e.g. `.decal.over`) so opaque `dif.spec` outputs alpha=1.0.
+    if kind == ShaderKind::DifSpec && mat.is_alpha_blended() {
+        let flags = uniform.base_color[3] as u32 | 32;
+        uniform.base_color[3] = flags as f32;
+    }
     (kind, uniform)
 }
 
@@ -837,5 +1021,43 @@ mod tests {
         let flags = u.base_color[3] as u32;
         assert_eq!(flags, 1 | 2 | 4 | 8 | 16);
         assert_eq!(u.mask_b_color[3] as u32, ShaderKind::Truckpaint as u32);
+    }
+
+    #[test]
+    fn separates_matte_rubber_tire_from_glossy_chrome_rim() {
+        let mut tire_mat = ScsMaterial::default();
+        tire_mat.effect = "eut2.dif.spec".to_owned();
+        tire_mat.shininess = 20.0;
+        let (tire_kind, tire_u) = build_material_uniform_ex(
+            &tire_mat,
+            true,
+            false,
+            &TruckpaintParams::default(),
+            "wheel",
+            "/automat/tire_rubber.mat",
+            "/def/vehicle/f_tire/michelin.sii",
+        );
+
+        let mut rim_mat = ScsMaterial::default();
+        rim_mat.effect = "eut2.dif.spec".to_owned();
+        rim_mat.shininess = 90.0;
+        rim_mat.env_factor = [1.4, 1.4, 1.4];
+        rim_mat.reflection = 0.9;
+        let (rim_kind, rim_u) = build_material_uniform_ex(
+            &rim_mat,
+            true,
+            false,
+            &TruckpaintParams::default(),
+            "wheel",
+            "/automat/chrome_rim.mat",
+            "/def/vehicle/f_disc/chrome_disc.sii",
+        );
+
+        assert_eq!(tire_kind, ShaderKind::DifSpec);
+        assert!(tire_u.pbr_params[0] >= 0.85, "tire must be matte rough");
+        assert!(tire_u.pbr_params[1] <= 0.1, "tire must be non-metallic");
+        assert_eq!(rim_kind, ShaderKind::Chrome);
+        assert!(rim_u.pbr_params[0] <= 0.18, "chrome rim must be glossy");
+        assert!(rim_u.pbr_params[1] >= 0.85, "chrome rim must be metallic");
     }
 }

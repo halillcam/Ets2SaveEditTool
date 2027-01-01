@@ -42,6 +42,7 @@ class BridgeCatalogRepository implements CatalogRepository {
         dlcName: query.dlcName,
         companyId: query.companyId,
         suitableFor: query.suitableFor,
+        compatibleBrand: query.compatibleBrand,
         companyPaintOnly: query.companyPaintOnly,
         paintJobsOnly: query.paintJobsOnly,
         limit: query.limit,
@@ -93,32 +94,51 @@ class BridgeCatalogRepository implements CatalogRepository {
   @override
   Future<List<HybridPreset>> loadPresets({String? presetsDir}) async {
     final dtos = await frb.loadHybridPresetsApi(presetsDir: presetsDir);
-    return dtos
-        .map(
-          (d) => HybridPreset(
-            id: d.id,
-            name: d.name,
-            description: d.description,
-            category: d.category,
-            vehicleKind: d.vehicleKind,
-            targetBrand: d.targetBrand,
-            targetCabin: d.targetCabin,
-            truckersmpCompatible: d.truckersmpCompatible,
-            tags: d.tags,
-            parts: d.parts
-                .map(
-                  (p) => PresetPart(
-                    slot: p.slot,
-                    dataPath: p.dataPath,
-                    sourceBrand: p.sourceBrand,
-                    note: p.note,
-                  ),
-                )
-                .toList(growable: false),
-            paintDataPath: d.paintDataPath,
-          ),
-        )
-        .toList(growable: false);
+    return dtos.map(_mapPreset).toList(growable: false);
+  }
+
+  @override
+  Future<String> savePresetJson({
+    String? presetsDir,
+    required String fileName,
+    required String jsonText,
+  }) {
+    return frb.saveHybridPresetApi(
+      presetsDir: presetsDir,
+      fileName: fileName,
+      jsonText: jsonText,
+    );
+  }
+
+  @override
+  Future<List<HybridPreset>> parsePresetJson({required String jsonText}) async {
+    final dtos = await frb.parseHybridPresetJsonApi(jsonText: jsonText);
+    return dtos.map(_mapPreset).toList(growable: false);
+  }
+
+  HybridPreset _mapPreset(frb.HybridPresetDto d) {
+    return HybridPreset(
+      id: d.id,
+      name: d.name,
+      description: d.description,
+      category: d.category,
+      vehicleKind: d.vehicleKind,
+      targetBrand: d.targetBrand,
+      targetCabin: d.targetCabin,
+      truckersmpCompatible: d.truckersmpCompatible,
+      tags: d.tags,
+      parts: d.parts
+          .map(
+            (p) => PresetPart(
+              slot: p.slot,
+              dataPath: p.dataPath,
+              sourceBrand: p.sourceBrand,
+              note: p.note,
+            ),
+          )
+          .toList(growable: false),
+      paintDataPath: d.paintDataPath,
+    );
   }
 
   CatalogItem _mapItem(frb.CatalogItemDto dto) {

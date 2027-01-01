@@ -11,7 +11,7 @@ use crate::error::ArchiveError;
 use crate::sii_def::PaintJobMeta;
 
 /// Bump whenever SQLite table layout or indexing semantics change.
-pub const CACHE_SCHEMA_VERSION: u32 = 1;
+pub const CACHE_SCHEMA_VERSION: u32 = 2;
 
 /// Row written by the indexer into `catalog_items`.
 #[derive(Debug, Clone)]
@@ -98,6 +98,8 @@ pub struct CatalogQuery {
     pub dlc_name: Option<String>,
     pub company_id: Option<String>,
     pub suitable_for: Option<String>,
+    /// Brand-scoped compatibility filter (matches `suitable_for` OR items with empty `suitable_for` in the same brand).
+    pub compatible_brand: Option<String>,
     pub company_paint_only: bool,
     pub paint_jobs_only: bool,
     pub limit: usize,
@@ -416,8 +418,12 @@ impl CatalogDb {
         if let Some(ref kind) = query.vehicle_kind
             && !kind.is_empty()
         {
-            clauses.push("c.vehicle_kind = ?".to_owned());
-            binds.push(Value::Text(kind.clone()));
+            if kind == "trailer_any" {
+                clauses.push("c.vehicle_kind IN ('trailer_owned', 'trailer')".to_owned());
+            } else {
+                clauses.push("c.vehicle_kind = ?".to_owned());
+                binds.push(Value::Text(kind.clone()));
+            }
         }
         if let Some(ref brand) = query.brand
             && !brand.is_empty()
@@ -471,6 +477,19 @@ impl CatalogDb {
             let lower = target.to_ascii_lowercase();
             binds.push(Value::Text(lower.clone()));
             binds.push(Value::Text(format!("%{lower}%")));
+        }
+        if let Some(ref compat_brand) = query.compatible_brand
+            && !compat_brand.trim().is_empty()
+        {
+            let lower = compat_brand.trim().to_ascii_lowercase();
+            let pattern = format!("%{lower}%");
+            clauses.push(
+                "(lower(c.brand) = ? OR lower(c.brand) LIKE ? OR EXISTS (SELECT 1 FROM item_suitability s WHERE s.item_id = c.id AND s.target LIKE ?))"
+                    .to_owned(),
+            );
+            binds.push(Value::Text(lower));
+            binds.push(Value::Text(pattern.clone()));
+            binds.push(Value::Text(pattern));
         }
         if let Some(ref raw_search) = query.search {
             let needle = raw_search.trim().to_ascii_lowercase();

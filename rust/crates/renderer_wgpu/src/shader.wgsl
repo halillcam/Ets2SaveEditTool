@@ -78,7 +78,38 @@ fn vs_line(input: LineVertexIn) -> LineVertexOut {
 fn fs_line(input: LineVertexOut) -> @location(0) vec4<f32> {
     let dist = length(input.world_pos.xz);
     let fade = clamp(1.0 - (dist / 16.0), 0.0, 1.0);
-    let bg = vec3<f32>(0.015, 0.020, 0.030);
+    let bg = vec3<f32>(0.0035, 0.0044, 0.0063);
     let blended = mix(bg, input.color, fade);
     return vec4<f32>(linear_to_srgb(blended), 1.0);
+}
+
+struct ShadowVertexIn {
+    @location(0) position: vec3<f32>,
+    @location(1) uv: vec2<f32>,
+};
+
+struct ShadowVertexOut {
+    @builtin(position) clip_position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs_shadow(input: ShadowVertexIn) -> ShadowVertexOut {
+    var out: ShadowVertexOut;
+    out.clip_position = uniforms.view_proj * vec4<f32>(input.position, 1.0);
+    out.uv = input.uv;
+    return out;
+}
+
+@fragment
+fn fs_shadow(input: ShadowVertexOut) -> @location(0) vec4<f32> {
+    // Analytical rounded-rectangle soft contact shadow over subtle slate studio floor.
+    let d = abs(input.uv) - vec2<f32>(0.54, 0.66);
+    let outside = length(max(d, vec2<f32>(0.0, 0.0)));
+    let inside = min(max(d.x, d.y), 0.0);
+    let sdf = outside + inside;
+    let penumbra = 1.0 - smoothstep(-0.18, 0.36, sdf);
+    let core = 1.0 - smoothstep(-0.34, 0.06, sdf);
+    let shadow_alpha = clamp(penumbra * 0.52 + core * 0.30, 0.0, 0.78);
+    return vec4<f32>(0.0, 0.0, 0.0, shadow_alpha);
 }

@@ -24,7 +24,7 @@ use sii_codec::{AccessorySummary, VehicleSummary, parse_sii_float, parse_sii_rgb
 use crate::camera::CameraMode;
 use crate::error::RendererError;
 use crate::gpu_assets::{
-    GpuTexture, MeshVertex, TruckpaintParams, build_material_uniform, is_clamp_address,
+    GpuTexture, MeshVertex, TruckpaintParams, build_material_uniform_ex, is_clamp_address,
 };
 use crate::renderer::{PartVisibility, SceneDrawItem, SceneRenderer};
 
@@ -42,11 +42,41 @@ pub struct ProjectedSlotPin {
     pub is_stacked: bool,
 }
 
+/// Screen-space projected sub-slot (`slot_0..N`) hookup pin belonging strictly to one layer `unit_id`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProjectedHookupPin {
+    pub owner_unit_id: String,
+    pub slot_name: String,
+    pub u: f32,
+    pub v: f32,
+    pub depth: f32,
+    pub in_front: bool,
+    pub attached_hookup: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 struct RecordedLocator {
     name: String,
     world_transform: Mat4,
     is_interior: bool,
+}
+
+#[derive(Debug, Clone)]
+struct MountedPartMeta {
+    pmd_path: String,
+    world_transform: Mat4,
+    attached_hookups: HashMap<String, String>,
+}
+
+fn is_preview_unit_id(unit_id: &str) -> bool {
+    unit_id.starts_with("__tryon_preview__")
+}
+
+fn is_hookup_slot_locator(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower
+        .strip_prefix("slot_")
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
 }
 
 const CPU_PMD_BUDGET_BYTES: usize = 8 * 1024 * 1024;
@@ -343,6 +373,7 @@ pub struct VehicleAssembler {
     all_locator_transforms: Vec<Mat4>,
     mounted_slot_counts: HashMap<String, usize>,
     part_slot_categories: HashMap<String, String>,
+    mounted_parts: HashMap<String, MountedPartMeta>,
     active_paint: TruckpaintParams,
     bbox_min: Vec3,
     bbox_max: Vec3,
@@ -364,6 +395,7 @@ impl VehicleAssembler {
             all_locator_transforms: Vec::new(),
             mounted_slot_counts: HashMap::new(),
             part_slot_categories: HashMap::new(),
+            mounted_parts: HashMap::new(),
             active_paint: TruckpaintParams::default(),
             bbox_min: Vec3::splat(f32::INFINITY),
             bbox_max: Vec3::splat(f32::NEG_INFINITY),
@@ -432,6 +464,68 @@ impl VehicleAssembler {
         pins
     }
 
+    /// Projects ONLY the selected layer `unit_id`'s own `slot_0..N` hookup locators
+    /// into normalized `[0, 1]` screen coordinates.
+    pub fn projected_hookup_pins(
+        &mut self,
+        renderer: &SceneRenderer,
+        vfs: &mut ScsVfs,
+        unit_id: &str,
+    ) -> Vec<ProjectedHookupPin> {
+        let Some(meta) = self.mounted_parts.get(unit_id).cloned() else {
+            return Vec::new();
+        };
+        let pmg_path = replace_extension(&meta.pmd_path, "pmg");
+        let Ok(Some(pmg)) = self.cache.load_pmg(vfs, &pmg_path) else {
+            return Vec::new();
+        };
+
+        let view_proj = renderer.view_proj_matrix();
+        let mut seen = HashSet::new();
+        let mut pins = Vec::new();
+
+        for loc in &pmg.locators {
+            let lower_name = loc.name.to_ascii_lowercase();
+            if !is_hookup_slot_locator(&lower_name) || !seen.insert(lower_name.clone()) {
+                continue;
+            }
+            let local = Mat4::from_scale_rotation_translation(
+                Vec3::splat(loc.scale.max(0.001)),
+                loc.rotation,
+                loc.position,
+            );
+            let world = meta.world_transform * local;
+            let world_pos = world.transform_point3(Vec3::ZERO);
+            let clip = view_proj * world_pos.extend(1.0);
+            if clip.w <= 0.001 {
+                continue;
+            }
+            let ndc = clip.truncate() / clip.w;
+            let u = (ndc.x + 1.0) * 0.5;
+            let v = (1.0 - ndc.y) * 0.5;
+            let depth = ndc.z;
+            if !(0.0..=1.0).contains(&depth)
+                || !(-0.02..=1.02).contains(&u)
+                || !(-0.02..=1.02).contains(&v)
+            {
+                continue;
+            }
+            let attached_hookup = meta.attached_hookups.get(&lower_name).cloned();
+            pins.push(ProjectedHookupPin {
+                owner_unit_id: unit_id.to_owned(),
+                slot_name: lower_name,
+                u,
+                v,
+                depth,
+                in_front: true,
+                attached_hookup,
+            });
+        }
+
+        pins.sort_by(|a, b| b.depth.total_cmp(&a.depth));
+        pins
+    }
+
     /// Returns the currently active [`TruckpaintParams`].
     pub fn active_paint(&self) -> &TruckpaintParams {
         &self.active_paint
@@ -461,6 +555,7 @@ impl VehicleAssembler {
         self.all_locator_transforms.clear();
         self.mounted_slot_counts.clear();
         self.part_slot_categories.clear();
+        self.mounted_parts.clear();
         self.bbox_min = Vec3::splat(f32::INFINITY);
         self.bbox_max = Vec3::splat(f32::NEG_INFINITY);
         self.vehicle_id = vehicle.unit_id.clone();
@@ -487,6 +582,7 @@ impl VehicleAssembler {
         // Partition accessories into mounting stages so parent locators exist first.
         let mut chassis_list = Vec::new();
         let mut cabin_list = Vec::new();
+        let mut body_list = Vec::new();
         let mut interior_list = Vec::new();
         let mut wheel_list = Vec::new();
         let mut addon_list = Vec::new();
@@ -499,6 +595,8 @@ impl VehicleAssembler {
                 chassis_list.push(acc);
             } else if acc.slot_category == "cabin" {
                 cabin_list.push(acc);
+            } else if acc.slot_category == "body" {
+                body_list.push(acc);
             } else if acc.slot_category == "interior" {
                 interior_list.push(acc);
             } else if acc.unit_type == "vehicle_wheel_accessory"
@@ -555,6 +653,26 @@ impl VehicleAssembler {
                 acc,
                 cabin_transform,
                 PartVisibility::Both,
+                paint_mask_gpu.clone(),
+                true,
+                &mut draw_items,
+                &mut missing_assets,
+                &mut mounted_hookups,
+            )?;
+            if count > 0 {
+                mounted_parts += 1;
+            }
+        }
+
+        // Step 3.5: Mount trailer bodies (owned and freight/company trailers).
+        let body_transform = self.first_locator(&["body"]).unwrap_or(Mat4::IDENTITY);
+        for acc in body_list {
+            let count = self.mount_single_accessory_into(
+                renderer,
+                vfs,
+                acc,
+                body_transform,
+                PartVisibility::ExteriorOnly,
                 paint_mask_gpu.clone(),
                 true,
                 &mut draw_items,
@@ -702,6 +820,7 @@ impl VehicleAssembler {
             PartVisibility::Both
         };
 
+        let is_preview = is_preview_unit_id(&accessory.unit_id);
         let mut new_items = Vec::new();
         let mut missing = Vec::new();
         let mut hookups_mounted = 0usize;
@@ -712,15 +831,17 @@ impl VehicleAssembler {
             parent_transform,
             visibility,
             paint_mask_gpu,
-            true,
+            !is_preview,
             &mut new_items,
             &mut missing,
             &mut hookups_mounted,
         )?;
         renderer.push_draw_items(new_items);
-        renderer.set_locator_gizmos(&self.all_locator_transforms);
+        if !is_preview {
+            renderer.set_locator_gizmos(&self.all_locator_transforms);
+        }
 
-        if added > 0 {
+        if added > 0 && !is_preview {
             let cat = accessory.slot_category.to_ascii_lowercase();
             if let Some(prev_cat) = self
                 .part_slot_categories
@@ -758,6 +879,7 @@ impl VehicleAssembler {
 
     /// Removes all draw items belonging to `unit_id` from the live scene.
     pub fn remove_accessory(&mut self, renderer: &mut SceneRenderer, unit_id: &str) -> usize {
+        self.mounted_parts.remove(unit_id);
         if let Some(cat) = self.part_slot_categories.remove(unit_id)
             && let Some(count) = self.mounted_slot_counts.get_mut(&cat)
         {
@@ -776,6 +898,7 @@ impl VehicleAssembler {
         self.all_locator_transforms.clear();
         self.mounted_slot_counts.clear();
         self.part_slot_categories.clear();
+        self.mounted_parts.clear();
     }
 
     /// Updates `eut2.truckpaint` colors/mask in-place without re-uploading any meshes.
@@ -797,6 +920,11 @@ impl VehicleAssembler {
             && let Some(paint) = meta.paint
         {
             self.active_paint = paint;
+        }
+        if paint_data_path.is_some_and(|p| p.contains("/company_paint_job/"))
+            && self.active_paint.paint_job_mask_path.is_some()
+        {
+            self.active_paint.is_airbrush = true;
         }
         if let Some(c) = base_color {
             self.active_paint.base_color = c;
@@ -871,11 +999,32 @@ impl VehicleAssembler {
             return Ok(0);
         };
 
+        if !is_preview_unit_id(&acc.unit_id) {
+            let mut attached_hookups = HashMap::new();
+            for pair in &acc.slots {
+                if !pair.slot_hookup.trim().is_empty() {
+                    attached_hookups.insert(
+                        pair.slot_name.to_ascii_lowercase(),
+                        pair.slot_hookup.clone(),
+                    );
+                }
+            }
+            self.mounted_parts.insert(
+                acc.unit_id.clone(),
+                MountedPartMeta {
+                    pmd_path: pmd_path.clone(),
+                    world_transform,
+                    attached_hookups,
+                },
+            );
+        }
+
         let mut added = self.mount_pmd_model(
             renderer,
             vfs,
             &acc.unit_id,
             &acc.slot_category,
+            &acc.data_path,
             &pmd_path,
             def_meta.variant.as_deref(),
             def_meta.look.as_deref(),
@@ -898,6 +1047,7 @@ impl VehicleAssembler {
                 vfs,
                 &format!("{}#interior", acc.unit_id),
                 "cabin_interior",
+                &acc.data_path,
                 int_pmd,
                 def_meta.variant.as_deref(),
                 def_meta.look.as_deref(),
@@ -936,6 +1086,7 @@ impl VehicleAssembler {
                             vfs,
                             &acc.unit_id,
                             &pair.slot_name,
+                            &pair.slot_hookup,
                             hookup_pmd,
                             hookup_def.variant.as_deref(),
                             hookup_def.look.as_deref(),
@@ -966,6 +1117,7 @@ impl VehicleAssembler {
         vfs: &mut ScsVfs,
         part_id: &str,
         slot_category: &str,
+        acc_data_path: &str,
         pmd_path: &str,
         variant: Option<&str>,
         look: Option<&str>,
@@ -1079,14 +1231,26 @@ impl VehicleAssembler {
 
             let has_base = base_tex_gpu.is_some();
             let has_mask = paint_mask_gpu.is_some();
+            let mp_str = mat_path.unwrap_or("");
             let (shader_kind, mat_uniform) = if let Some(ref m) = scs_mat {
-                build_material_uniform(m, has_base, has_mask, &self.active_paint)
+                build_material_uniform_ex(
+                    m,
+                    has_base,
+                    has_mask,
+                    &self.active_paint,
+                    slot_category,
+                    mp_str,
+                    acc_data_path,
+                )
             } else {
-                build_material_uniform(
+                build_material_uniform_ex(
                     &ScsMaterial::default(),
                     has_base,
                     has_mask,
                     &self.active_paint,
+                    slot_category,
+                    mp_str,
+                    acc_data_path,
                 )
             };
 
@@ -1181,6 +1345,9 @@ impl VehicleAssembler {
             && let Some(def_paint) = meta.paint
         {
             params = def_paint;
+        }
+        if pj.data_path.contains("/company_paint_job/") && params.paint_job_mask_path.is_some() {
+            params.is_airbrush = true;
         }
         if let Some(c) = pj.base_color {
             params.base_color = c;
@@ -1301,6 +1468,7 @@ fn is_chassis_origin_slot(slot: &str) -> bool {
     matches!(
         slot,
         "chassis"
+            | "body"
             | "f_bumper"
             | "r_bumper"
             | "r_fender"
@@ -1319,6 +1487,19 @@ fn is_chassis_origin_slot(slot: &str) -> bool {
             | "f_light_chs"
             | "f_mudflap"
             | "doorstep"
+            | "markers"
+            | "r_banner"
+            | "rear_body"
+            | "f_body"
+            | "chs_f_l"
+            | "chs_f_r"
+            | "chs_r_l"
+            | "chs_r_r"
+            | "chs_m_l"
+            | "chs_m_r"
+            | "l_plate"
+            | "r_plate"
+            | "r_lights"
     )
 }
 
@@ -1415,7 +1596,21 @@ fn classify_pin_slot_category(locator_name: &str, want_interior: bool) -> Option
         | "r_cab_plate"
         | "trlr_cables"
         | "s_deflector"
-        | "r_deflector" => Some(lower),
+        | "r_deflector"
+        | "body"
+        | "markers"
+        | "r_banner"
+        | "rear_body"
+        | "f_body"
+        | "chs_f_l"
+        | "chs_f_r"
+        | "chs_r_l"
+        | "chs_r_r"
+        | "chs_m_l"
+        | "chs_m_r"
+        | "l_plate"
+        | "r_plate"
+        | "r_lights" => Some(lower),
         _ => None,
     }
 }
@@ -1862,6 +2057,250 @@ accessory_hookup_data : bibendum.addon_hookup
         assert_eq!(int_pins.len(), 1);
         assert_eq!(int_pins[0].slot_category, "steering_w");
         assert!(int_pins[0].is_interior);
+    }
+
+    #[test]
+    fn projects_hookup_pins_strictly_for_selected_layer_unit() {
+        let mut renderer = SceneRenderer::new(1280, 720).expect("renderer");
+        renderer.set_camera_preset(crate::camera::CameraPreset::Front);
+
+        let mut pmg = PmgModel {
+            version: scs_model::pmg::PMG_VERSION_15,
+            pieces: Vec::new(),
+            parts: Vec::new(),
+            locators: Vec::new(),
+            bbox_min: Vec3::ZERO,
+            bbox_max: Vec3::ZERO,
+            bbox_center: Vec3::ZERO,
+            bbox_diagonal: 0.0,
+        };
+        pmg.locators.push(scs_model::pmg::PmgLocator {
+            name: "slot_0".to_owned(),
+            position: Vec3::new(-0.4, 2.5, -2.2),
+            scale: 1.0,
+            rotation: glam::Quat::IDENTITY,
+            hookup: None,
+            part_index: None,
+        });
+        pmg.locators.push(scs_model::pmg::PmgLocator {
+            name: "slot_1".to_owned(),
+            position: Vec3::new(0.4, 2.5, -2.2),
+            scale: 1.0,
+            rotation: glam::Quat::IDENTITY,
+            hookup: None,
+            part_index: None,
+        });
+        pmg.locators.push(scs_model::pmg::PmgLocator {
+            name: "b_grill".to_owned(),
+            position: Vec3::new(0.0, 1.0, -2.2),
+            scale: 1.0,
+            rotation: glam::Quat::IDENTITY,
+            hookup: None,
+            part_index: None,
+        });
+
+        let mut assembler = VehicleAssembler::new();
+        assembler.cache.pmgs.insert(
+            "vehicle/truck/upgrade/r_grill/layer1.pmg".to_owned(),
+            Arc::new(pmg),
+            1024,
+        );
+        let mut attached = HashMap::new();
+        attached.insert("slot_0".to_owned(), "light2.addon_hookup".to_owned());
+        assembler.mounted_parts.insert(
+            "_nameless.r_grill.1".to_owned(),
+            MountedPartMeta {
+                pmd_path: "/vehicle/truck/upgrade/r_grill/layer1.pmd".to_owned(),
+                world_transform: Mat4::IDENTITY,
+                attached_hookups: attached,
+            },
+        );
+
+        let mut vfs = ScsVfs::new();
+        let pins = assembler.projected_hookup_pins(&renderer, &mut vfs, "_nameless.r_grill.1");
+        assert_eq!(pins.len(), 2);
+        assert!(pins.iter().all(|p| p.owner_unit_id == "_nameless.r_grill.1"));
+        assert!(pins.iter().any(|p| p.slot_name == "slot_0" && p.attached_hookup.as_deref() == Some("light2.addon_hookup")));
+        assert!(pins.iter().any(|p| p.slot_name == "slot_1" && p.attached_hookup.is_none()));
+        assert!(!pins.iter().any(|p| p.slot_name == "b_grill"));
+
+        let other = assembler.projected_hookup_pins(&renderer, &mut vfs, "_nameless.r_grill.2");
+        assert!(other.is_empty());
+        assert!(is_preview_unit_id("__tryon_preview__1"));
+        assert!(!is_preview_unit_id("_nameless.r_grill.1"));
+    }
+
+    #[test]
+    #[ignore = "requires local ETS2 installation and quicksave; run with --ignored --nocapture"]
+    fn live_ets2_phase5_trailers_hookups_and_truck_qa() {
+        let install = scs_archive::detect_ets2_installation().expect("detect ETS2");
+        let mut vfs = ScsVfs::from_installation_lazy(&install);
+
+        let docs = sii_codec::default_ets2_documents_dir().expect("ETS2 docs dir");
+        let src_game = docs
+            .join("profiles")
+            .join("2F4149524C494E45532F2F")
+            .join("save")
+            .join("quicksave")
+            .join("game.sii");
+        assert!(src_game.is_file(), "live quicksave/game.sii missing");
+
+        let temp = tempfile::tempdir().expect("tempdir");
+        let copy_game = temp.path().join("game.sii");
+        std::fs::copy(&src_game, &copy_game).expect("copy quicksave");
+
+        let mut doc = sii_codec::SiiDocument::open_file(&copy_game).expect("open save copy");
+        let garage = doc.extract_garage().expect("extract garage");
+        println!("PHASE5_TRAILERS_FOUND={}", garage.trailers.len());
+        assert_eq!(garage.trailers.len(), 7, "expected 7 trailers in quicksave");
+
+        let mut renderer = SceneRenderer::new(1280, 720).expect("init DX12 renderer");
+        let mut assembler = VehicleAssembler::new();
+
+        for (i, trailer) in garage.trailers.iter().enumerate() {
+            let report = assembler
+                .assemble_vehicle(&mut renderer, &mut vfs, trailer)
+                .expect("assemble trailer");
+            renderer.set_camera_preset(crate::CameraPreset::Isometric);
+            renderer.frame_bounds(
+                Vec3::from_array(report.bbox_min),
+                Vec3::from_array(report.bbox_max),
+            );
+            let pins = assembler.projected_slot_pins(&renderer);
+            println!(
+                "PHASE5_TRAILER[{}] id={} parts={} draws={} pins={} missing={} elapsed={:.1}ms",
+                i,
+                trailer.unit_id,
+                report.mounted_parts,
+                report.draw_calls,
+                pins.len(),
+                report.missing_assets.len(),
+                report.elapsed_ms
+            );
+            assert!(report.mounted_parts > 0, "trailer {} mounted 0 parts", trailer.unit_id);
+            assert!(report.draw_calls > 0, "trailer {} has 0 draw calls", trailer.unit_id);
+
+            if i == 0 || i == 4 {
+                if let Ok(out_dir) = std::env::var("ETS2_PHASE5_OUT_DIR") {
+                    let png = std::path::PathBuf::from(out_dir).join(format!("phase5_trailer_{i}.png"));
+                    if let Some(parent) = png.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    renderer.render_to_png(&png).expect("render trailer png");
+                    println!("PHASE5_TRAILER_PNG={}", png.display());
+                }
+            }
+        }
+
+        // Now assemble assigned truck + community snippets + verify Try-On isolation & hookup pin projection.
+        let target_id = garage
+            .assigned_truck_id
+            .clone()
+            .unwrap_or_else(|| garage.trucks[0].unit_id.clone());
+        let snippet_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../.project_docs/samples/community_snippets.sii");
+        let snippet_text = std::fs::read_to_string(&snippet_path).expect("read snippets");
+        let _ = doc.import_snippet(&target_id, &snippet_text).expect("import snippets");
+        let garage_after = doc.extract_garage().expect("extract garage after");
+        let truck = garage_after
+            .trucks
+            .iter()
+            .find(|t| t.unit_id == target_id)
+            .expect("target truck");
+
+        let report = assembler
+            .assemble_vehicle(&mut renderer, &mut vfs, truck)
+            .expect("assemble truck");
+        renderer.set_camera_preset(crate::CameraPreset::Isometric);
+        renderer.frame_bounds(
+            Vec3::from_array(report.bbox_min),
+            Vec3::from_array(report.bbox_max),
+        );
+        let truck_pins = assembler.projected_slot_pins(&renderer);
+        let b_grill_pin_before = truck_pins.iter().find(|p| p.slot_category == "b_grill").map(|p| p.mounted_count);
+
+        // Try-On preview must NOT increment mounted_count until committed.
+        let preview_acc = AccessorySummary {
+            accessory_index: 0,
+            unit_id: "__tryon_preview__1".to_owned(),
+            unit_type: "vehicle_addon_accessory".to_owned(),
+            slot_category: "b_grill".to_owned(),
+            data_path: "/def/vehicle/truck/daf.xf_euro6/accessory/b_grill/daf_pack_bgrill_p.sii".to_owned(),
+            is_interior: false,
+            stack_index: 0,
+            stack_count: 1,
+            paint_color: None,
+            paint_color_raw: None,
+            refund: None,
+            slots: Vec::new(),
+            base_color: None,
+            flip_color: None,
+            flake_color: None,
+            mask_r_color: None,
+            mask_g_color: None,
+            mask_b_color: None,
+            offset: None,
+        };
+        let preview_rep = assembler
+            .mount_accessory(&mut renderer, &mut vfs, &preview_acc)
+            .expect("mount try-on preview");
+        let b_grill_pin_during = assembler
+            .projected_slot_pins(&renderer)
+            .iter()
+            .find(|p| p.slot_category == "b_grill")
+            .map(|p| p.mounted_count);
+        assert_eq!(b_grill_pin_before, b_grill_pin_during);
+        let removed_preview = assembler.remove_accessory(&mut renderer, "__tryon_preview__1");
+        println!(
+            "PHASE5_TRYON elapsed={:.2}ms added={} removed={}",
+            preview_rep.elapsed_ms, preview_rep.draw_calls_added, removed_preview
+        );
+
+        // Verify per-layer hookup pins on stacked r_grill layer #1.
+        let r_grills: Vec<_> = truck
+            .accessories
+            .iter()
+            .filter(|a| a.slot_category == "r_grill")
+            .collect();
+        println!("PHASE5_RGRILL_LAYERS={}", r_grills.len());
+        if let Some(first_rg) = r_grills.first() {
+            let h_pins = assembler.projected_hookup_pins(&renderer, &mut vfs, &first_rg.unit_id);
+            println!(
+                "PHASE5_HOOKUP_PINS unit={} count={} sample={:?}",
+                first_rg.unit_id,
+                h_pins.len(),
+                h_pins.iter().take(4).map(|p| (&p.slot_name, &p.attached_hookup)).collect::<Vec<_>>()
+            );
+            assert!(!h_pins.is_empty(), "expected hookup pins on r_grill");
+        }
+
+        // Measure 60 frames render speed + save truck screenshot.
+        let t0 = std::time::Instant::now();
+        for _ in 0..60 {
+            let _ = renderer.render_frame().expect("render frame");
+        }
+        let avg_ms = t0.elapsed().as_secs_f64() * 1000.0 / 60.0;
+        let fps = 1000.0 / avg_ms.max(0.001);
+        let stats = renderer.scene_stats();
+        println!(
+            "PHASE5_TRUCK_PERF parts={} draws={} tris={} 60f_avg_ms={:.2} fps={:.1} gpu_tex_mb={:.2} gpu_mesh_mb={:.2}",
+            stats.part_count,
+            stats.draw_call_count,
+            stats.triangle_count,
+            avg_ms,
+            fps,
+            stats.gpu_cache.texture_bytes as f64 / (1024.0 * 1024.0),
+            stats.gpu_cache.mesh_bytes as f64 / (1024.0 * 1024.0),
+        );
+
+        if let Ok(out_dir) = std::env::var("ETS2_PHASE5_OUT_DIR") {
+            let png = std::path::PathBuf::from(out_dir).join("phase5_truck_service.png");
+            if let Some(parent) = png.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            renderer.render_to_png(&png).expect("render truck png");
+            println!("PHASE5_TRUCK_PNG={}", png.display());
+        }
     }
 
     #[test]
