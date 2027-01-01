@@ -2,7 +2,7 @@
 
 Open-source 3D save editor for **Euro Truck Simulator 2** built with **Flutter (Windows Desktop)** and **Rust (`wgpu` / DirectX 12)**.
 
-> **Status:** Phase 1 — Local ETS2 discovery, native HashFS v1/v2 + ZIP archive reader, SQLite catalog indexer, and Flutter Cubit data layer (built on Phase 0 zero-copy `wgpu` → Flutter `Texture` 3D viewport PoC).
+> **Status:** Phase 2 — Profile/save scanner with Steam Cloud detection, native `ScsC`/`BSII`/`3nK` SII codec, lossless AST editor with community stacked/hookup snippet support, automatic backup/restore, and Flutter `ProfileCubit`/`GarageCubit`/`EditorCubit` data layer.
 
 ## Goals
 
@@ -24,9 +24,9 @@ Open-source 3D save editor for **Euro Truck Simulator 2** built with **Flutter (
 │   └── crates/
 │       ├── bridge_api/      # flutter_rust_bridge v2 + irondash_texture FFI crate
 │       ├── renderer_wgpu/   # wgpu (DX12) 3D renderer and orbit camera
-│       ├── scs_archive/     # HashFS v1/v2 archive reader (planned Phase 1)
+│       ├── scs_archive/     # HashFS v1/v2 + ZIP reader & SQLite catalog indexer
 │       ├── scs_model/       # PMD/PMG/MAT/TOBJ/DDS parser (planned Phase 3)
-│       └── sii_codec/       # SII decrypt/parser/serializer (planned Phase 2)
+│       └── sii_codec/       # ScsC/BSII/3nK SII codec, lossless AST & backup manager
 └── .github/workflows/       # CI pipeline (cargo test, flutter analyze, flutter test)
 ```
 

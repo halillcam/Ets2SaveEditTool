@@ -14,6 +14,7 @@ irondash_engine_context.workspace = true
 irondash_texture.workspace = true
 renderer_wgpu = { path = "../renderer_wgpu" }
 scs_archive = { path = "../scs_archive" }
+sii_codec = { path = "../sii_codec" }
 thiserror.workspace = true
 
 [lints.rust]

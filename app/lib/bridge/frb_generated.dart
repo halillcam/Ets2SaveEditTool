@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/catalog.dart';
+import 'api/save.dart';
 import 'api/viewport.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -65,7 +66,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 604477742;
+  int get rustContentHash => -101515164;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -77,6 +78,25 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  Future<SaveMutationDto> crateApiSaveAddAccessoryApi({
+    required String sessionId,
+    required String vehicleId,
+    required String unitType,
+    required String dataPath,
+    RgbColorDto? paintColor,
+    String? paintColorRaw,
+    PlatformInt64? refund,
+    required List<SlotHookupPairDto> hookups,
+  });
+
+  Future<SaveCommitResultDto> crateApiSaveBackupAndSaveApi({
+    required String sessionId,
+    String? backupRoot,
+    required String profileId,
+    required String saveId,
+    required String reason,
+  });
+
   Stream<IndexProgressDto> crateApiCatalogBuildCatalogIndexApi({
     required String ets2Dir,
     String? modsDir,
@@ -84,9 +104,25 @@ abstract class RustLibApi extends BaseApi {
     required bool forceRebuild,
   });
 
+  Future<void> crateApiSaveCloseSaveSessionApi({required String sessionId});
+
+  Future<BackupEntryDto> crateApiSaveCreateBackupApi({
+    required String saveDir,
+    String? backupRoot,
+    required String profileId,
+    required String saveId,
+    required String reason,
+  });
+
   Future<Ets2InstallationDto> crateApiCatalogDetectEts2InstallationApi();
 
   void crateApiViewportDisposeViewport();
+
+  Future<String> crateApiSaveExportSnippetApi({
+    required String sessionId,
+    required String vehicleId,
+    required List<String> accessoryIds,
+  });
 
   Future<CacheStatusDto> crateApiCatalogGetCacheStatusApi({
     required String ets2Dir,
@@ -108,10 +144,22 @@ abstract class RustLibApi extends BaseApi {
     String? cachePath,
   });
 
+  Future<SnippetImportResultDto> crateApiSaveImportSnippetApi({
+    required String sessionId,
+    required String vehicleId,
+    required String snippetText,
+  });
+
   PlatformInt64 crateApiViewportInitViewport({
     required PlatformInt64 engineHandle,
     required int width,
     required int height,
+  });
+
+  Future<List<BackupEntryDto>> crateApiSaveListBackupsApi({
+    String? backupRoot,
+    required String profileId,
+    required String saveId,
   });
 
   Future<List<CompanyInfoDto>> crateApiCatalogListCompaniesApi({
@@ -119,9 +167,17 @@ abstract class RustLibApi extends BaseApi {
     String? search,
   });
 
+  Future<List<ProfileInfoDto>> crateApiSaveListProfilesApi({String? docsDir});
+
+  Future<List<SaveSlotInfoDto>> crateApiSaveListSaveSlotsApi({
+    required String profilePath,
+  });
+
   Future<List<HybridPresetDto>> crateApiCatalogLoadHybridPresetsApi({
     String? presetsDir,
   });
+
+  Future<SaveSessionDto> crateApiSaveOpenSaveApi({required String gameSiiPath});
 
   void crateApiViewportOrbitCamera({
     required double deltaX,
@@ -138,6 +194,16 @@ abstract class RustLibApi extends BaseApi {
     required CatalogQueryDto query,
   });
 
+  Future<SaveMutationDto> crateApiSaveRedoSaveEditApi({
+    required String sessionId,
+  });
+
+  Future<SaveMutationDto> crateApiSaveRemoveAccessoryApi({
+    required String sessionId,
+    required String vehicleId,
+    required String accessoryId,
+  });
+
   void crateApiViewportResetCamera();
 
   void crateApiViewportResizeViewport({
@@ -145,11 +211,51 @@ abstract class RustLibApi extends BaseApi {
     required int height,
   });
 
+  Future<RestoreResultDto> crateApiSaveRestoreBackupApi({
+    required String backupDir,
+    required String targetSaveDir,
+    String? backupRoot,
+    required String profileId,
+    required String saveId,
+  });
+
   ViewportMetricsDto crateApiViewportTickViewportFrame();
+
+  Future<SaveMutationDto> crateApiSaveUndoSaveEditApi({
+    required String sessionId,
+  });
+
+  Future<SaveMutationDto> crateApiSaveUpdateAccessoryApi({
+    required String sessionId,
+    required String vehicleId,
+    required String accessoryId,
+    String? dataPath,
+    RgbColorDto? paintColor,
+    required bool clearPaintColor,
+    PlatformInt64? refund,
+    required bool clearRefund,
+    List<SlotHookupPairDto>? hookups,
+  });
+
+  Future<SaveMutationDto> crateApiSaveUpdatePaintJobApi({
+    required String sessionId,
+    required String vehicleId,
+    String? dataPath,
+    RgbColorDto? baseColor,
+    RgbColorDto? flipColor,
+    RgbColorDto? flakeColor,
+    RgbColorDto? maskRColor,
+    RgbColorDto? maskGColor,
+    RgbColorDto? maskBColor,
+  });
 
   Future<Ets2InstallationDto> crateApiCatalogValidateEts2DirectoryApi({
     required String path,
     String? modsDir,
+  });
+
+  Future<IntegrityReportDto> crateApiSaveVerifySaveIntegrityApi({
+    required String sessionId,
   });
 
   void crateApiViewportZoomCamera({required double scrollDelta});
@@ -162,6 +268,112 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required super.generalizedFrbRustBinding,
     required super.portManager,
   });
+
+  @override
+  Future<SaveMutationDto> crateApiSaveAddAccessoryApi({
+    required String sessionId,
+    required String vehicleId,
+    required String unitType,
+    required String dataPath,
+    RgbColorDto? paintColor,
+    String? paintColorRaw,
+    PlatformInt64? refund,
+    required List<SlotHookupPairDto> hookups,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sessionId, serializer);
+          sse_encode_String(vehicleId, serializer);
+          sse_encode_String(unitType, serializer);
+          sse_encode_String(dataPath, serializer);
+          sse_encode_opt_box_autoadd_rgb_color_dto(paintColor, serializer);
+          sse_encode_opt_String(paintColorRaw, serializer);
+          sse_encode_opt_box_autoadd_i_64(refund, serializer);
+          sse_encode_list_slot_hookup_pair_dto(hookups, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 1,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_save_mutation_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveAddAccessoryApiConstMeta,
+        argValues: [
+          sessionId,
+          vehicleId,
+          unitType,
+          dataPath,
+          paintColor,
+          paintColorRaw,
+          refund,
+          hookups,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveAddAccessoryApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "add_accessory_api",
+        argNames: [
+          "sessionId",
+          "vehicleId",
+          "unitType",
+          "dataPath",
+          "paintColor",
+          "paintColorRaw",
+          "refund",
+          "hookups",
+        ],
+      );
+
+  @override
+  Future<SaveCommitResultDto> crateApiSaveBackupAndSaveApi({
+    required String sessionId,
+    String? backupRoot,
+    required String profileId,
+    required String saveId,
+    required String reason,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sessionId, serializer);
+          sse_encode_opt_String(backupRoot, serializer);
+          sse_encode_String(profileId, serializer);
+          sse_encode_String(saveId, serializer);
+          sse_encode_String(reason, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 2,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_save_commit_result_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveBackupAndSaveApiConstMeta,
+        argValues: [sessionId, backupRoot, profileId, saveId, reason],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveBackupAndSaveApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "backup_and_save_api",
+        argNames: ["sessionId", "backupRoot", "profileId", "saveId", "reason"],
+      );
 
   @override
   Stream<IndexProgressDto> crateApiCatalogBuildCatalogIndexApi({
@@ -184,7 +396,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 1,
+              funcId: 3,
               port: port_,
             );
           },
@@ -208,6 +420,78 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiSaveCloseSaveSessionApi({required String sessionId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sessionId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveCloseSaveSessionApiConstMeta,
+        argValues: [sessionId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveCloseSaveSessionApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "close_save_session_api",
+        argNames: ["sessionId"],
+      );
+
+  @override
+  Future<BackupEntryDto> crateApiSaveCreateBackupApi({
+    required String saveDir,
+    String? backupRoot,
+    required String profileId,
+    required String saveId,
+    required String reason,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(saveDir, serializer);
+          sse_encode_opt_String(backupRoot, serializer);
+          sse_encode_String(profileId, serializer);
+          sse_encode_String(saveId, serializer);
+          sse_encode_String(reason, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 5,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_backup_entry_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveCreateBackupApiConstMeta,
+        argValues: [saveDir, backupRoot, profileId, saveId, reason],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveCreateBackupApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "create_backup_api",
+        argNames: ["saveDir", "backupRoot", "profileId", "saveId", "reason"],
+      );
+
+  @override
   Future<Ets2InstallationDto> crateApiCatalogDetectEts2InstallationApi() {
     return handler.executeNormal(
       NormalTask(
@@ -216,7 +500,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 2,
+            funcId: 6,
             port: port_,
           );
         },
@@ -243,7 +527,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -258,6 +542,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiViewportDisposeViewportConstMeta =>
       const TaskConstMeta(debugName: "dispose_viewport", argNames: []);
+
+  @override
+  Future<String> crateApiSaveExportSnippetApi({
+    required String sessionId,
+    required String vehicleId,
+    required List<String> accessoryIds,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sessionId, serializer);
+          sse_encode_String(vehicleId, serializer);
+          sse_encode_list_String(accessoryIds, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 8,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveExportSnippetApiConstMeta,
+        argValues: [sessionId, vehicleId, accessoryIds],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveExportSnippetApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "export_snippet_api",
+        argNames: ["sessionId", "vehicleId", "accessoryIds"],
+      );
 
   @override
   Future<CacheStatusDto> crateApiCatalogGetCacheStatusApi({
@@ -275,7 +596,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 9,
             port: port_,
           );
         },
@@ -310,7 +631,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 10,
             port: port_,
           );
         },
@@ -345,7 +666,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 11,
             port: port_,
           );
         },
@@ -378,7 +699,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 12,
             port: port_,
           );
         },
@@ -400,6 +721,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<SnippetImportResultDto> crateApiSaveImportSnippetApi({
+    required String sessionId,
+    required String vehicleId,
+    required String snippetText,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sessionId, serializer);
+          sse_encode_String(vehicleId, serializer);
+          sse_encode_String(snippetText, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_snippet_import_result_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveImportSnippetApiConstMeta,
+        argValues: [sessionId, vehicleId, snippetText],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveImportSnippetApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "import_snippet_api",
+        argNames: ["sessionId", "vehicleId", "snippetText"],
+      );
+
+  @override
   PlatformInt64 crateApiViewportInitViewport({
     required PlatformInt64 engineHandle,
     required int width,
@@ -412,7 +770,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_i_64(engineHandle, serializer);
           sse_encode_u_32(width, serializer);
           sse_encode_u_32(height, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_i_64,
@@ -432,6 +790,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<List<BackupEntryDto>> crateApiSaveListBackupsApi({
+    String? backupRoot,
+    required String profileId,
+    required String saveId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(backupRoot, serializer);
+          sse_encode_String(profileId, serializer);
+          sse_encode_String(saveId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 15,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_backup_entry_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveListBackupsApiConstMeta,
+        argValues: [backupRoot, profileId, saveId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveListBackupsApiConstMeta => const TaskConstMeta(
+    debugName: "list_backups_api",
+    argNames: ["backupRoot", "profileId", "saveId"],
+  );
+
+  @override
   Future<List<CompanyInfoDto>> crateApiCatalogListCompaniesApi({
     String? cachePath,
     String? search,
@@ -445,7 +839,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 16,
             port: port_,
           );
         },
@@ -467,6 +861,70 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<List<ProfileInfoDto>> crateApiSaveListProfilesApi({String? docsDir}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(docsDir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 17,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_profile_info_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveListProfilesApiConstMeta,
+        argValues: [docsDir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveListProfilesApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "list_profiles_api",
+        argNames: ["docsDir"],
+      );
+
+  @override
+  Future<List<SaveSlotInfoDto>> crateApiSaveListSaveSlotsApi({
+    required String profilePath,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(profilePath, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 18,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_save_slot_info_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveListSaveSlotsApiConstMeta,
+        argValues: [profilePath],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveListSaveSlotsApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "list_save_slots_api",
+        argNames: ["profilePath"],
+      );
+
+  @override
   Future<List<HybridPresetDto>> crateApiCatalogLoadHybridPresetsApi({
     String? presetsDir,
   }) {
@@ -478,7 +936,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 19,
             port: port_,
           );
         },
@@ -500,6 +958,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<SaveSessionDto> crateApiSaveOpenSaveApi({
+    required String gameSiiPath,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(gameSiiPath, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 20,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_save_session_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveOpenSaveApiConstMeta,
+        argValues: [gameSiiPath],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveOpenSaveApiConstMeta => const TaskConstMeta(
+    debugName: "open_save_api",
+    argNames: ["gameSiiPath"],
+  );
+
+  @override
   void crateApiViewportOrbitCamera({
     required double deltaX,
     required double deltaY,
@@ -510,7 +1000,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_f_32(deltaX, serializer);
           sse_encode_f_32(deltaY, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -540,7 +1030,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_f_32(deltaX, serializer);
           sse_encode_f_32(deltaY, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -572,7 +1062,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 23,
             port: port_,
           );
         },
@@ -594,12 +1084,82 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<SaveMutationDto> crateApiSaveRedoSaveEditApi({
+    required String sessionId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sessionId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 24,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_save_mutation_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveRedoSaveEditApiConstMeta,
+        argValues: [sessionId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveRedoSaveEditApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "redo_save_edit_api",
+        argNames: ["sessionId"],
+      );
+
+  @override
+  Future<SaveMutationDto> crateApiSaveRemoveAccessoryApi({
+    required String sessionId,
+    required String vehicleId,
+    required String accessoryId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sessionId, serializer);
+          sse_encode_String(vehicleId, serializer);
+          sse_encode_String(accessoryId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 25,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_save_mutation_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveRemoveAccessoryApiConstMeta,
+        argValues: [sessionId, vehicleId, accessoryId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveRemoveAccessoryApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "remove_accessory_api",
+        argNames: ["sessionId", "vehicleId", "accessoryId"],
+      );
+
+  @override
   void crateApiViewportResetCamera() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -626,7 +1186,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(width, serializer);
           sse_encode_u_32(height, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -646,12 +1206,59 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<RestoreResultDto> crateApiSaveRestoreBackupApi({
+    required String backupDir,
+    required String targetSaveDir,
+    String? backupRoot,
+    required String profileId,
+    required String saveId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(backupDir, serializer);
+          sse_encode_String(targetSaveDir, serializer);
+          sse_encode_opt_String(backupRoot, serializer);
+          sse_encode_String(profileId, serializer);
+          sse_encode_String(saveId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 28,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_restore_result_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveRestoreBackupApiConstMeta,
+        argValues: [backupDir, targetSaveDir, backupRoot, profileId, saveId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveRestoreBackupApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "restore_backup_api",
+        argNames: [
+          "backupDir",
+          "targetSaveDir",
+          "backupRoot",
+          "profileId",
+          "saveId",
+        ],
+      );
+
+  @override
   ViewportMetricsDto crateApiViewportTickViewportFrame() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_viewport_metrics_dto,
@@ -668,6 +1275,177 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "tick_viewport_frame", argNames: []);
 
   @override
+  Future<SaveMutationDto> crateApiSaveUndoSaveEditApi({
+    required String sessionId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sessionId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 30,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_save_mutation_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveUndoSaveEditApiConstMeta,
+        argValues: [sessionId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveUndoSaveEditApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "undo_save_edit_api",
+        argNames: ["sessionId"],
+      );
+
+  @override
+  Future<SaveMutationDto> crateApiSaveUpdateAccessoryApi({
+    required String sessionId,
+    required String vehicleId,
+    required String accessoryId,
+    String? dataPath,
+    RgbColorDto? paintColor,
+    required bool clearPaintColor,
+    PlatformInt64? refund,
+    required bool clearRefund,
+    List<SlotHookupPairDto>? hookups,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sessionId, serializer);
+          sse_encode_String(vehicleId, serializer);
+          sse_encode_String(accessoryId, serializer);
+          sse_encode_opt_String(dataPath, serializer);
+          sse_encode_opt_box_autoadd_rgb_color_dto(paintColor, serializer);
+          sse_encode_bool(clearPaintColor, serializer);
+          sse_encode_opt_box_autoadd_i_64(refund, serializer);
+          sse_encode_bool(clearRefund, serializer);
+          sse_encode_opt_list_slot_hookup_pair_dto(hookups, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 31,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_save_mutation_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveUpdateAccessoryApiConstMeta,
+        argValues: [
+          sessionId,
+          vehicleId,
+          accessoryId,
+          dataPath,
+          paintColor,
+          clearPaintColor,
+          refund,
+          clearRefund,
+          hookups,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveUpdateAccessoryApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "update_accessory_api",
+        argNames: [
+          "sessionId",
+          "vehicleId",
+          "accessoryId",
+          "dataPath",
+          "paintColor",
+          "clearPaintColor",
+          "refund",
+          "clearRefund",
+          "hookups",
+        ],
+      );
+
+  @override
+  Future<SaveMutationDto> crateApiSaveUpdatePaintJobApi({
+    required String sessionId,
+    required String vehicleId,
+    String? dataPath,
+    RgbColorDto? baseColor,
+    RgbColorDto? flipColor,
+    RgbColorDto? flakeColor,
+    RgbColorDto? maskRColor,
+    RgbColorDto? maskGColor,
+    RgbColorDto? maskBColor,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sessionId, serializer);
+          sse_encode_String(vehicleId, serializer);
+          sse_encode_opt_String(dataPath, serializer);
+          sse_encode_opt_box_autoadd_rgb_color_dto(baseColor, serializer);
+          sse_encode_opt_box_autoadd_rgb_color_dto(flipColor, serializer);
+          sse_encode_opt_box_autoadd_rgb_color_dto(flakeColor, serializer);
+          sse_encode_opt_box_autoadd_rgb_color_dto(maskRColor, serializer);
+          sse_encode_opt_box_autoadd_rgb_color_dto(maskGColor, serializer);
+          sse_encode_opt_box_autoadd_rgb_color_dto(maskBColor, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 32,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_save_mutation_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveUpdatePaintJobApiConstMeta,
+        argValues: [
+          sessionId,
+          vehicleId,
+          dataPath,
+          baseColor,
+          flipColor,
+          flakeColor,
+          maskRColor,
+          maskGColor,
+          maskBColor,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveUpdatePaintJobApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "update_paint_job_api",
+        argNames: [
+          "sessionId",
+          "vehicleId",
+          "dataPath",
+          "baseColor",
+          "flipColor",
+          "flakeColor",
+          "maskRColor",
+          "maskGColor",
+          "maskBColor",
+        ],
+      );
+
+  @override
   Future<Ets2InstallationDto> crateApiCatalogValidateEts2DirectoryApi({
     required String path,
     String? modsDir,
@@ -681,7 +1459,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 33,
             port: port_,
           );
         },
@@ -703,13 +1481,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<IntegrityReportDto> crateApiSaveVerifySaveIntegrityApi({
+    required String sessionId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sessionId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 34,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_integrity_report_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSaveVerifySaveIntegrityApiConstMeta,
+        argValues: [sessionId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveVerifySaveIntegrityApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "verify_save_integrity_api",
+        argNames: ["sessionId"],
+      );
+
+  @override
   void crateApiViewportZoomCamera({required double scrollDelta}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_f_32(scrollDelta, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -746,6 +1557,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AccessorySummaryDto dco_decode_accessory_summary_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 19)
+      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
+    return AccessorySummaryDto(
+      accessoryIndex: dco_decode_u_32(arr[0]),
+      unitId: dco_decode_String(arr[1]),
+      unitType: dco_decode_String(arr[2]),
+      slotCategory: dco_decode_String(arr[3]),
+      dataPath: dco_decode_String(arr[4]),
+      isInterior: dco_decode_bool(arr[5]),
+      stackIndex: dco_decode_u_32(arr[6]),
+      stackCount: dco_decode_u_32(arr[7]),
+      paintColor: dco_decode_opt_box_autoadd_rgb_color_dto(arr[8]),
+      paintColorRaw: dco_decode_opt_String(arr[9]),
+      refund: dco_decode_opt_box_autoadd_i_64(arr[10]),
+      slots: dco_decode_list_slot_hookup_pair_dto(arr[11]),
+      baseColor: dco_decode_opt_box_autoadd_rgb_color_dto(arr[12]),
+      flipColor: dco_decode_opt_box_autoadd_rgb_color_dto(arr[13]),
+      flakeColor: dco_decode_opt_box_autoadd_rgb_color_dto(arr[14]),
+      maskRColor: dco_decode_opt_box_autoadd_rgb_color_dto(arr[15]),
+      maskGColor: dco_decode_opt_box_autoadd_rgb_color_dto(arr[16]),
+      maskBColor: dco_decode_opt_box_autoadd_rgb_color_dto(arr[17]),
+      offset: dco_decode_opt_box_autoadd_i_32(arr[18]),
+    );
+  }
+
+  @protected
   ArchiveInfoDto dco_decode_archive_info_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -758,6 +1598,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       mtimeUnixSecs: dco_decode_u_64(arr[3]),
       isDlc: dco_decode_bool(arr[4]),
       isMod: dco_decode_bool(arr[5]),
+    );
+  }
+
+  @protected
+  BackupEntryDto dco_decode_backup_entry_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    return BackupEntryDto(
+      backupId: dco_decode_String(arr[0]),
+      profileId: dco_decode_String(arr[1]),
+      saveId: dco_decode_String(arr[2]),
+      backupDir: dco_decode_String(arr[3]),
+      createdAtUnixSecs: dco_decode_u_64(arr[4]),
+      createdAtMs: dco_decode_u_32(arr[5]),
+      reason: dco_decode_String(arr[6]),
+      files: dco_decode_list_String(arr[7]),
+      totalBytes: dco_decode_u_64(arr[8]),
+      gameSiiSizeBytes: dco_decode_u_64(arr[9]),
     );
   }
 
@@ -789,6 +1649,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_i_64(raw);
+  }
+
+  @protected
+  RgbColorDto dco_decode_box_autoadd_rgb_color_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_rgb_color_dto(raw);
   }
 
   @protected
@@ -1018,15 +1884,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  IntegrityReportDto dco_decode_integrity_report_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return IntegrityReportDto(
+      ok: dco_decode_bool(arr[0]),
+      errors: dco_decode_list_String(arr[1]),
+      warnings: dco_decode_list_String(arr[2]),
+      vehiclesChecked: dco_decode_u_32(arr[3]),
+      trailersChecked: dco_decode_u_32(arr[4]),
+      accessoriesChecked: dco_decode_u_32(arr[5]),
+    );
+  }
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_String).toList();
   }
 
   @protected
+  List<AccessorySummaryDto> dco_decode_list_accessory_summary_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_accessory_summary_dto)
+        .toList();
+  }
+
+  @protected
   List<ArchiveInfoDto> dco_decode_list_archive_info_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_archive_info_dto).toList();
+  }
+
+  @protected
+  List<BackupEntryDto> dco_decode_list_backup_entry_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_backup_entry_dto).toList();
   }
 
   @protected
@@ -1060,6 +1956,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<ProfileInfoDto> dco_decode_list_profile_info_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_profile_info_dto).toList();
+  }
+
+  @protected
+  List<SaveSlotInfoDto> dco_decode_list_save_slot_info_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_save_slot_info_dto).toList();
+  }
+
+  @protected
+  List<SlotHookupPairDto> dco_decode_list_slot_hookup_pair_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_slot_hookup_pair_dto).toList();
+  }
+
+  @protected
+  List<VehicleSummaryDto> dco_decode_list_vehicle_summary_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_vehicle_summary_dto).toList();
+  }
+
+  @protected
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
@@ -1084,9 +2004,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RgbColorDto? dco_decode_opt_box_autoadd_rgb_color_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_rgb_color_dto(raw);
+  }
+
+  @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_u_64(raw);
+  }
+
+  @protected
+  List<SlotHookupPairDto>? dco_decode_opt_list_slot_hookup_pair_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_slot_hookup_pair_dto(raw);
   }
 
   @protected
@@ -1100,6 +2034,164 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       dataPath: dco_decode_String(arr[1]),
       sourceBrand: dco_decode_opt_String(arr[2]),
       note: dco_decode_opt_String(arr[3]),
+    );
+  }
+
+  @protected
+  ProfileInfoDto dco_decode_profile_info_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return ProfileInfoDto(
+      id: dco_decode_String(arr[0]),
+      displayName: dco_decode_String(arr[1]),
+      profilePath: dco_decode_String(arr[2]),
+      isSteamProfile: dco_decode_bool(arr[3]),
+      saveCount: dco_decode_u_32(arr[4]),
+      steamCloud: dco_decode_steam_cloud_status_dto(arr[5]),
+    );
+  }
+
+  @protected
+  RestoreResultDto dco_decode_restore_result_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return RestoreResultDto(
+      restoredBackupId: dco_decode_String(arr[0]),
+      safetyBackup: dco_decode_backup_entry_dto(arr[1]),
+      filesRestored: dco_decode_list_String(arr[2]),
+    );
+  }
+
+  @protected
+  RgbColorDto dco_decode_rgb_color_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return RgbColorDto(
+      r: dco_decode_f_32(arr[0]),
+      g: dco_decode_f_32(arr[1]),
+      b: dco_decode_f_32(arr[2]),
+    );
+  }
+
+  @protected
+  SaveCommitResultDto dco_decode_save_commit_result_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return SaveCommitResultDto(
+      backup: dco_decode_backup_entry_dto(arr[0]),
+      integrity: dco_decode_integrity_report_dto(arr[1]),
+      targetGameSii: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
+  SaveMutationDto dco_decode_save_mutation_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return SaveMutationDto(
+      vehicle: dco_decode_vehicle_summary_dto(arr[0]),
+      createdUnitId: dco_decode_opt_String(arr[1]),
+      dirty: dco_decode_bool(arr[2]),
+      canUndo: dco_decode_bool(arr[3]),
+      canRedo: dco_decode_bool(arr[4]),
+      undoCount: dco_decode_u_32(arr[5]),
+      redoCount: dco_decode_u_32(arr[6]),
+      lastActionLabel: dco_decode_opt_String(arr[7]),
+    );
+  }
+
+  @protected
+  SaveSessionDto dco_decode_save_session_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    return SaveSessionDto(
+      sessionId: dco_decode_String(arr[0]),
+      gameSiiPath: dco_decode_String(arr[1]),
+      sourceFormat: dco_decode_String(arr[2]),
+      playerUnitId: dco_decode_opt_String(arr[3]),
+      assignedTruckId: dco_decode_opt_String(arr[4]),
+      myTruckId: dco_decode_opt_String(arr[5]),
+      myTrailerId: dco_decode_opt_String(arr[6]),
+      trucks: dco_decode_list_vehicle_summary_dto(arr[7]),
+      trailers: dco_decode_list_vehicle_summary_dto(arr[8]),
+      totalUnits: dco_decode_u_32(arr[9]),
+      integrity: dco_decode_integrity_report_dto(arr[10]),
+    );
+  }
+
+  @protected
+  SaveSlotInfoDto dco_decode_save_slot_info_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    return SaveSlotInfoDto(
+      slotId: dco_decode_String(arr[0]),
+      displayName: dco_decode_String(arr[1]),
+      slotKind: dco_decode_String(arr[2]),
+      saveDir: dco_decode_String(arr[3]),
+      gameSiiPath: dco_decode_String(arr[4]),
+      gameSiiSizeBytes: dco_decode_u_64(arr[5]),
+      gameSiiFormat: dco_decode_String(arr[6]),
+      savedAtUnixSecs: dco_decode_opt_box_autoadd_u_64(arr[7]),
+      gameTimeMinutes: dco_decode_opt_box_autoadd_u_64(arr[8]),
+      moneyAccount: dco_decode_opt_box_autoadd_i_64(arr[9]),
+      playerXp: dco_decode_opt_box_autoadd_i_64(arr[10]),
+      infoSiiPresent: dco_decode_bool(arr[11]),
+    );
+  }
+
+  @protected
+  SlotHookupPairDto dco_decode_slot_hookup_pair_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return SlotHookupPairDto(
+      index: dco_decode_u_32(arr[0]),
+      slotName: dco_decode_String(arr[1]),
+      slotHookup: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
+  SnippetImportResultDto dco_decode_snippet_import_result_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return SnippetImportResultDto(
+      mutation: dco_decode_save_mutation_dto(arr[0]),
+      importedUnitIds: dco_decode_list_String(arr[1]),
+      oldIds: dco_decode_list_String(arr[2]),
+      slotCategories: dco_decode_list_String(arr[3]),
+      stackedSlots: dco_decode_list_String(arr[4]),
+    );
+  }
+
+  @protected
+  SteamCloudStatusDto dco_decode_steam_cloud_status_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return SteamCloudStatusDto(
+      isCloudProfile: dco_decode_bool(arr[0]),
+      detectionSource: dco_decode_String(arr[1]),
+      warningMessage: dco_decode_opt_String(arr[2]),
+      localSwitchHint: dco_decode_opt_String(arr[3]),
     );
   }
 
@@ -1125,6 +2217,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void dco_decode_unit(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return;
+  }
+
+  @protected
+  VehicleSummaryDto dco_decode_vehicle_summary_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    return VehicleSummaryDto(
+      unitId: dco_decode_String(arr[0]),
+      unitType: dco_decode_String(arr[1]),
+      isTrailer: dco_decode_bool(arr[2]),
+      isAssigned: dco_decode_bool(arr[3]),
+      isPlayerVehicle: dco_decode_bool(arr[4]),
+      brand: dco_decode_opt_String(arr[5]),
+      model: dco_decode_opt_String(arr[6]),
+      licensePlate: dco_decode_opt_String(arr[7]),
+      odometer: dco_decode_opt_box_autoadd_i_64(arr[8]),
+      accessories: dco_decode_list_accessory_summary_dto(arr[9]),
+    );
   }
 
   @protected
@@ -1167,6 +2279,53 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AccessorySummaryDto sse_decode_accessory_summary_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_accessoryIndex = sse_decode_u_32(deserializer);
+    var var_unitId = sse_decode_String(deserializer);
+    var var_unitType = sse_decode_String(deserializer);
+    var var_slotCategory = sse_decode_String(deserializer);
+    var var_dataPath = sse_decode_String(deserializer);
+    var var_isInterior = sse_decode_bool(deserializer);
+    var var_stackIndex = sse_decode_u_32(deserializer);
+    var var_stackCount = sse_decode_u_32(deserializer);
+    var var_paintColor = sse_decode_opt_box_autoadd_rgb_color_dto(deserializer);
+    var var_paintColorRaw = sse_decode_opt_String(deserializer);
+    var var_refund = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_slots = sse_decode_list_slot_hookup_pair_dto(deserializer);
+    var var_baseColor = sse_decode_opt_box_autoadd_rgb_color_dto(deserializer);
+    var var_flipColor = sse_decode_opt_box_autoadd_rgb_color_dto(deserializer);
+    var var_flakeColor = sse_decode_opt_box_autoadd_rgb_color_dto(deserializer);
+    var var_maskRColor = sse_decode_opt_box_autoadd_rgb_color_dto(deserializer);
+    var var_maskGColor = sse_decode_opt_box_autoadd_rgb_color_dto(deserializer);
+    var var_maskBColor = sse_decode_opt_box_autoadd_rgb_color_dto(deserializer);
+    var var_offset = sse_decode_opt_box_autoadd_i_32(deserializer);
+    return AccessorySummaryDto(
+      accessoryIndex: var_accessoryIndex,
+      unitId: var_unitId,
+      unitType: var_unitType,
+      slotCategory: var_slotCategory,
+      dataPath: var_dataPath,
+      isInterior: var_isInterior,
+      stackIndex: var_stackIndex,
+      stackCount: var_stackCount,
+      paintColor: var_paintColor,
+      paintColorRaw: var_paintColorRaw,
+      refund: var_refund,
+      slots: var_slots,
+      baseColor: var_baseColor,
+      flipColor: var_flipColor,
+      flakeColor: var_flakeColor,
+      maskRColor: var_maskRColor,
+      maskGColor: var_maskGColor,
+      maskBColor: var_maskBColor,
+      offset: var_offset,
+    );
+  }
+
+  @protected
   ArchiveInfoDto sse_decode_archive_info_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_name = sse_decode_String(deserializer);
@@ -1182,6 +2341,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       mtimeUnixSecs: var_mtimeUnixSecs,
       isDlc: var_isDlc,
       isMod: var_isMod,
+    );
+  }
+
+  @protected
+  BackupEntryDto sse_decode_backup_entry_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_backupId = sse_decode_String(deserializer);
+    var var_profileId = sse_decode_String(deserializer);
+    var var_saveId = sse_decode_String(deserializer);
+    var var_backupDir = sse_decode_String(deserializer);
+    var var_createdAtUnixSecs = sse_decode_u_64(deserializer);
+    var var_createdAtMs = sse_decode_u_32(deserializer);
+    var var_reason = sse_decode_String(deserializer);
+    var var_files = sse_decode_list_String(deserializer);
+    var var_totalBytes = sse_decode_u_64(deserializer);
+    var var_gameSiiSizeBytes = sse_decode_u_64(deserializer);
+    return BackupEntryDto(
+      backupId: var_backupId,
+      profileId: var_profileId,
+      saveId: var_saveId,
+      backupDir: var_backupDir,
+      createdAtUnixSecs: var_createdAtUnixSecs,
+      createdAtMs: var_createdAtMs,
+      reason: var_reason,
+      files: var_files,
+      totalBytes: var_totalBytes,
+      gameSiiSizeBytes: var_gameSiiSizeBytes,
     );
   }
 
@@ -1217,6 +2403,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_i_64(deserializer));
+  }
+
+  @protected
+  RgbColorDto sse_decode_box_autoadd_rgb_color_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_rgb_color_dto(deserializer));
   }
 
   @protected
@@ -1514,6 +2708,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  IntegrityReportDto sse_decode_integrity_report_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_ok = sse_decode_bool(deserializer);
+    var var_errors = sse_decode_list_String(deserializer);
+    var var_warnings = sse_decode_list_String(deserializer);
+    var var_vehiclesChecked = sse_decode_u_32(deserializer);
+    var var_trailersChecked = sse_decode_u_32(deserializer);
+    var var_accessoriesChecked = sse_decode_u_32(deserializer);
+    return IntegrityReportDto(
+      ok: var_ok,
+      errors: var_errors,
+      warnings: var_warnings,
+      vehiclesChecked: var_vehiclesChecked,
+      trailersChecked: var_trailersChecked,
+      accessoriesChecked: var_accessoriesChecked,
+    );
+  }
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1521,6 +2736,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <String>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_String(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<AccessorySummaryDto> sse_decode_list_accessory_summary_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <AccessorySummaryDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_accessory_summary_dto(deserializer));
     }
     return ans_;
   }
@@ -1535,6 +2764,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <ArchiveInfoDto>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_archive_info_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BackupEntryDto> sse_decode_list_backup_entry_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BackupEntryDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_backup_entry_dto(deserializer));
     }
     return ans_;
   }
@@ -1603,6 +2846,62 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<ProfileInfoDto> sse_decode_list_profile_info_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <ProfileInfoDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_profile_info_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<SaveSlotInfoDto> sse_decode_list_save_slot_info_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <SaveSlotInfoDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_save_slot_info_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<SlotHookupPairDto> sse_decode_list_slot_hookup_pair_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <SlotHookupPairDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_slot_hookup_pair_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<VehicleSummaryDto> sse_decode_list_vehicle_summary_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <VehicleSummaryDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_vehicle_summary_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1649,11 +2948,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RgbColorDto? sse_decode_opt_box_autoadd_rgb_color_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_rgb_color_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_u_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  List<SlotHookupPairDto>? sse_decode_opt_list_slot_hookup_pair_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_slot_hookup_pair_dto(deserializer));
     } else {
       return null;
     }
@@ -1671,6 +2996,196 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       dataPath: var_dataPath,
       sourceBrand: var_sourceBrand,
       note: var_note,
+    );
+  }
+
+  @protected
+  ProfileInfoDto sse_decode_profile_info_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_displayName = sse_decode_String(deserializer);
+    var var_profilePath = sse_decode_String(deserializer);
+    var var_isSteamProfile = sse_decode_bool(deserializer);
+    var var_saveCount = sse_decode_u_32(deserializer);
+    var var_steamCloud = sse_decode_steam_cloud_status_dto(deserializer);
+    return ProfileInfoDto(
+      id: var_id,
+      displayName: var_displayName,
+      profilePath: var_profilePath,
+      isSteamProfile: var_isSteamProfile,
+      saveCount: var_saveCount,
+      steamCloud: var_steamCloud,
+    );
+  }
+
+  @protected
+  RestoreResultDto sse_decode_restore_result_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_restoredBackupId = sse_decode_String(deserializer);
+    var var_safetyBackup = sse_decode_backup_entry_dto(deserializer);
+    var var_filesRestored = sse_decode_list_String(deserializer);
+    return RestoreResultDto(
+      restoredBackupId: var_restoredBackupId,
+      safetyBackup: var_safetyBackup,
+      filesRestored: var_filesRestored,
+    );
+  }
+
+  @protected
+  RgbColorDto sse_decode_rgb_color_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_r = sse_decode_f_32(deserializer);
+    var var_g = sse_decode_f_32(deserializer);
+    var var_b = sse_decode_f_32(deserializer);
+    return RgbColorDto(r: var_r, g: var_g, b: var_b);
+  }
+
+  @protected
+  SaveCommitResultDto sse_decode_save_commit_result_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_backup = sse_decode_backup_entry_dto(deserializer);
+    var var_integrity = sse_decode_integrity_report_dto(deserializer);
+    var var_targetGameSii = sse_decode_String(deserializer);
+    return SaveCommitResultDto(
+      backup: var_backup,
+      integrity: var_integrity,
+      targetGameSii: var_targetGameSii,
+    );
+  }
+
+  @protected
+  SaveMutationDto sse_decode_save_mutation_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_vehicle = sse_decode_vehicle_summary_dto(deserializer);
+    var var_createdUnitId = sse_decode_opt_String(deserializer);
+    var var_dirty = sse_decode_bool(deserializer);
+    var var_canUndo = sse_decode_bool(deserializer);
+    var var_canRedo = sse_decode_bool(deserializer);
+    var var_undoCount = sse_decode_u_32(deserializer);
+    var var_redoCount = sse_decode_u_32(deserializer);
+    var var_lastActionLabel = sse_decode_opt_String(deserializer);
+    return SaveMutationDto(
+      vehicle: var_vehicle,
+      createdUnitId: var_createdUnitId,
+      dirty: var_dirty,
+      canUndo: var_canUndo,
+      canRedo: var_canRedo,
+      undoCount: var_undoCount,
+      redoCount: var_redoCount,
+      lastActionLabel: var_lastActionLabel,
+    );
+  }
+
+  @protected
+  SaveSessionDto sse_decode_save_session_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_sessionId = sse_decode_String(deserializer);
+    var var_gameSiiPath = sse_decode_String(deserializer);
+    var var_sourceFormat = sse_decode_String(deserializer);
+    var var_playerUnitId = sse_decode_opt_String(deserializer);
+    var var_assignedTruckId = sse_decode_opt_String(deserializer);
+    var var_myTruckId = sse_decode_opt_String(deserializer);
+    var var_myTrailerId = sse_decode_opt_String(deserializer);
+    var var_trucks = sse_decode_list_vehicle_summary_dto(deserializer);
+    var var_trailers = sse_decode_list_vehicle_summary_dto(deserializer);
+    var var_totalUnits = sse_decode_u_32(deserializer);
+    var var_integrity = sse_decode_integrity_report_dto(deserializer);
+    return SaveSessionDto(
+      sessionId: var_sessionId,
+      gameSiiPath: var_gameSiiPath,
+      sourceFormat: var_sourceFormat,
+      playerUnitId: var_playerUnitId,
+      assignedTruckId: var_assignedTruckId,
+      myTruckId: var_myTruckId,
+      myTrailerId: var_myTrailerId,
+      trucks: var_trucks,
+      trailers: var_trailers,
+      totalUnits: var_totalUnits,
+      integrity: var_integrity,
+    );
+  }
+
+  @protected
+  SaveSlotInfoDto sse_decode_save_slot_info_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_slotId = sse_decode_String(deserializer);
+    var var_displayName = sse_decode_String(deserializer);
+    var var_slotKind = sse_decode_String(deserializer);
+    var var_saveDir = sse_decode_String(deserializer);
+    var var_gameSiiPath = sse_decode_String(deserializer);
+    var var_gameSiiSizeBytes = sse_decode_u_64(deserializer);
+    var var_gameSiiFormat = sse_decode_String(deserializer);
+    var var_savedAtUnixSecs = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_gameTimeMinutes = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_moneyAccount = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_playerXp = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_infoSiiPresent = sse_decode_bool(deserializer);
+    return SaveSlotInfoDto(
+      slotId: var_slotId,
+      displayName: var_displayName,
+      slotKind: var_slotKind,
+      saveDir: var_saveDir,
+      gameSiiPath: var_gameSiiPath,
+      gameSiiSizeBytes: var_gameSiiSizeBytes,
+      gameSiiFormat: var_gameSiiFormat,
+      savedAtUnixSecs: var_savedAtUnixSecs,
+      gameTimeMinutes: var_gameTimeMinutes,
+      moneyAccount: var_moneyAccount,
+      playerXp: var_playerXp,
+      infoSiiPresent: var_infoSiiPresent,
+    );
+  }
+
+  @protected
+  SlotHookupPairDto sse_decode_slot_hookup_pair_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_index = sse_decode_u_32(deserializer);
+    var var_slotName = sse_decode_String(deserializer);
+    var var_slotHookup = sse_decode_String(deserializer);
+    return SlotHookupPairDto(
+      index: var_index,
+      slotName: var_slotName,
+      slotHookup: var_slotHookup,
+    );
+  }
+
+  @protected
+  SnippetImportResultDto sse_decode_snippet_import_result_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_mutation = sse_decode_save_mutation_dto(deserializer);
+    var var_importedUnitIds = sse_decode_list_String(deserializer);
+    var var_oldIds = sse_decode_list_String(deserializer);
+    var var_slotCategories = sse_decode_list_String(deserializer);
+    var var_stackedSlots = sse_decode_list_String(deserializer);
+    return SnippetImportResultDto(
+      mutation: var_mutation,
+      importedUnitIds: var_importedUnitIds,
+      oldIds: var_oldIds,
+      slotCategories: var_slotCategories,
+      stackedSlots: var_stackedSlots,
+    );
+  }
+
+  @protected
+  SteamCloudStatusDto sse_decode_steam_cloud_status_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_isCloudProfile = sse_decode_bool(deserializer);
+    var var_detectionSource = sse_decode_String(deserializer);
+    var var_warningMessage = sse_decode_opt_String(deserializer);
+    var var_localSwitchHint = sse_decode_opt_String(deserializer);
+    return SteamCloudStatusDto(
+      isCloudProfile: var_isCloudProfile,
+      detectionSource: var_detectionSource,
+      warningMessage: var_warningMessage,
+      localSwitchHint: var_localSwitchHint,
     );
   }
 
@@ -1695,6 +3210,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_decode_unit(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+  }
+
+  @protected
+  VehicleSummaryDto sse_decode_vehicle_summary_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_unitId = sse_decode_String(deserializer);
+    var var_unitType = sse_decode_String(deserializer);
+    var var_isTrailer = sse_decode_bool(deserializer);
+    var var_isAssigned = sse_decode_bool(deserializer);
+    var var_isPlayerVehicle = sse_decode_bool(deserializer);
+    var var_brand = sse_decode_opt_String(deserializer);
+    var var_model = sse_decode_opt_String(deserializer);
+    var var_licensePlate = sse_decode_opt_String(deserializer);
+    var var_odometer = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_accessories = sse_decode_list_accessory_summary_dto(deserializer);
+    return VehicleSummaryDto(
+      unitId: var_unitId,
+      unitType: var_unitType,
+      isTrailer: var_isTrailer,
+      isAssigned: var_isAssigned,
+      isPlayerVehicle: var_isPlayerVehicle,
+      brand: var_brand,
+      model: var_model,
+      licensePlate: var_licensePlate,
+      odometer: var_odometer,
+      accessories: var_accessories,
+    );
   }
 
   @protected
@@ -1753,6 +3297,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_accessory_summary_dto(
+    AccessorySummaryDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.accessoryIndex, serializer);
+    sse_encode_String(self.unitId, serializer);
+    sse_encode_String(self.unitType, serializer);
+    sse_encode_String(self.slotCategory, serializer);
+    sse_encode_String(self.dataPath, serializer);
+    sse_encode_bool(self.isInterior, serializer);
+    sse_encode_u_32(self.stackIndex, serializer);
+    sse_encode_u_32(self.stackCount, serializer);
+    sse_encode_opt_box_autoadd_rgb_color_dto(self.paintColor, serializer);
+    sse_encode_opt_String(self.paintColorRaw, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.refund, serializer);
+    sse_encode_list_slot_hookup_pair_dto(self.slots, serializer);
+    sse_encode_opt_box_autoadd_rgb_color_dto(self.baseColor, serializer);
+    sse_encode_opt_box_autoadd_rgb_color_dto(self.flipColor, serializer);
+    sse_encode_opt_box_autoadd_rgb_color_dto(self.flakeColor, serializer);
+    sse_encode_opt_box_autoadd_rgb_color_dto(self.maskRColor, serializer);
+    sse_encode_opt_box_autoadd_rgb_color_dto(self.maskGColor, serializer);
+    sse_encode_opt_box_autoadd_rgb_color_dto(self.maskBColor, serializer);
+    sse_encode_opt_box_autoadd_i_32(self.offset, serializer);
+  }
+
+  @protected
   void sse_encode_archive_info_dto(
     ArchiveInfoDto self,
     SseSerializer serializer,
@@ -1764,6 +3335,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_64(self.mtimeUnixSecs, serializer);
     sse_encode_bool(self.isDlc, serializer);
     sse_encode_bool(self.isMod, serializer);
+  }
+
+  @protected
+  void sse_encode_backup_entry_dto(
+    BackupEntryDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.backupId, serializer);
+    sse_encode_String(self.profileId, serializer);
+    sse_encode_String(self.saveId, serializer);
+    sse_encode_String(self.backupDir, serializer);
+    sse_encode_u_64(self.createdAtUnixSecs, serializer);
+    sse_encode_u_32(self.createdAtMs, serializer);
+    sse_encode_String(self.reason, serializer);
+    sse_encode_list_String(self.files, serializer);
+    sse_encode_u_64(self.totalBytes, serializer);
+    sse_encode_u_64(self.gameSiiSizeBytes, serializer);
   }
 
   @protected
@@ -1803,6 +3392,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_rgb_color_dto(
+    RgbColorDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rgb_color_dto(self, serializer);
   }
 
   @protected
@@ -2012,11 +3610,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_integrity_report_dto(
+    IntegrityReportDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.ok, serializer);
+    sse_encode_list_String(self.errors, serializer);
+    sse_encode_list_String(self.warnings, serializer);
+    sse_encode_u_32(self.vehiclesChecked, serializer);
+    sse_encode_u_32(self.trailersChecked, serializer);
+    sse_encode_u_32(self.accessoriesChecked, serializer);
+  }
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_String(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_accessory_summary_dto(
+    List<AccessorySummaryDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_accessory_summary_dto(item, serializer);
     }
   }
 
@@ -2029,6 +3653,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_archive_info_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_backup_entry_dto(
+    List<BackupEntryDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_backup_entry_dto(item, serializer);
     }
   }
 
@@ -2091,6 +3727,54 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_profile_info_dto(
+    List<ProfileInfoDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_profile_info_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_save_slot_info_dto(
+    List<SaveSlotInfoDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_save_slot_info_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_slot_hookup_pair_dto(
+    List<SlotHookupPairDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_slot_hookup_pair_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_vehicle_summary_dto(
+    List<VehicleSummaryDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_vehicle_summary_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -2137,12 +3821,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_rgb_color_dto(
+    RgbColorDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_rgb_color_dto(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_u_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_list_slot_hookup_pair_dto(
+    List<SlotHookupPairDto>? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_slot_hookup_pair_dto(self, serializer);
     }
   }
 
@@ -2156,6 +3866,141 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.dataPath, serializer);
     sse_encode_opt_String(self.sourceBrand, serializer);
     sse_encode_opt_String(self.note, serializer);
+  }
+
+  @protected
+  void sse_encode_profile_info_dto(
+    ProfileInfoDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.displayName, serializer);
+    sse_encode_String(self.profilePath, serializer);
+    sse_encode_bool(self.isSteamProfile, serializer);
+    sse_encode_u_32(self.saveCount, serializer);
+    sse_encode_steam_cloud_status_dto(self.steamCloud, serializer);
+  }
+
+  @protected
+  void sse_encode_restore_result_dto(
+    RestoreResultDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.restoredBackupId, serializer);
+    sse_encode_backup_entry_dto(self.safetyBackup, serializer);
+    sse_encode_list_String(self.filesRestored, serializer);
+  }
+
+  @protected
+  void sse_encode_rgb_color_dto(RgbColorDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_f_32(self.r, serializer);
+    sse_encode_f_32(self.g, serializer);
+    sse_encode_f_32(self.b, serializer);
+  }
+
+  @protected
+  void sse_encode_save_commit_result_dto(
+    SaveCommitResultDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_backup_entry_dto(self.backup, serializer);
+    sse_encode_integrity_report_dto(self.integrity, serializer);
+    sse_encode_String(self.targetGameSii, serializer);
+  }
+
+  @protected
+  void sse_encode_save_mutation_dto(
+    SaveMutationDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_vehicle_summary_dto(self.vehicle, serializer);
+    sse_encode_opt_String(self.createdUnitId, serializer);
+    sse_encode_bool(self.dirty, serializer);
+    sse_encode_bool(self.canUndo, serializer);
+    sse_encode_bool(self.canRedo, serializer);
+    sse_encode_u_32(self.undoCount, serializer);
+    sse_encode_u_32(self.redoCount, serializer);
+    sse_encode_opt_String(self.lastActionLabel, serializer);
+  }
+
+  @protected
+  void sse_encode_save_session_dto(
+    SaveSessionDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.sessionId, serializer);
+    sse_encode_String(self.gameSiiPath, serializer);
+    sse_encode_String(self.sourceFormat, serializer);
+    sse_encode_opt_String(self.playerUnitId, serializer);
+    sse_encode_opt_String(self.assignedTruckId, serializer);
+    sse_encode_opt_String(self.myTruckId, serializer);
+    sse_encode_opt_String(self.myTrailerId, serializer);
+    sse_encode_list_vehicle_summary_dto(self.trucks, serializer);
+    sse_encode_list_vehicle_summary_dto(self.trailers, serializer);
+    sse_encode_u_32(self.totalUnits, serializer);
+    sse_encode_integrity_report_dto(self.integrity, serializer);
+  }
+
+  @protected
+  void sse_encode_save_slot_info_dto(
+    SaveSlotInfoDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.slotId, serializer);
+    sse_encode_String(self.displayName, serializer);
+    sse_encode_String(self.slotKind, serializer);
+    sse_encode_String(self.saveDir, serializer);
+    sse_encode_String(self.gameSiiPath, serializer);
+    sse_encode_u_64(self.gameSiiSizeBytes, serializer);
+    sse_encode_String(self.gameSiiFormat, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.savedAtUnixSecs, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.gameTimeMinutes, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.moneyAccount, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.playerXp, serializer);
+    sse_encode_bool(self.infoSiiPresent, serializer);
+  }
+
+  @protected
+  void sse_encode_slot_hookup_pair_dto(
+    SlotHookupPairDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.index, serializer);
+    sse_encode_String(self.slotName, serializer);
+    sse_encode_String(self.slotHookup, serializer);
+  }
+
+  @protected
+  void sse_encode_snippet_import_result_dto(
+    SnippetImportResultDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_save_mutation_dto(self.mutation, serializer);
+    sse_encode_list_String(self.importedUnitIds, serializer);
+    sse_encode_list_String(self.oldIds, serializer);
+    sse_encode_list_String(self.slotCategories, serializer);
+    sse_encode_list_String(self.stackedSlots, serializer);
+  }
+
+  @protected
+  void sse_encode_steam_cloud_status_dto(
+    SteamCloudStatusDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.isCloudProfile, serializer);
+    sse_encode_String(self.detectionSource, serializer);
+    sse_encode_opt_String(self.warningMessage, serializer);
+    sse_encode_opt_String(self.localSwitchHint, serializer);
   }
 
   @protected
@@ -2179,6 +4024,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_unit(void self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+  }
+
+  @protected
+  void sse_encode_vehicle_summary_dto(
+    VehicleSummaryDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.unitId, serializer);
+    sse_encode_String(self.unitType, serializer);
+    sse_encode_bool(self.isTrailer, serializer);
+    sse_encode_bool(self.isAssigned, serializer);
+    sse_encode_bool(self.isPlayerVehicle, serializer);
+    sse_encode_opt_String(self.brand, serializer);
+    sse_encode_opt_String(self.model, serializer);
+    sse_encode_opt_String(self.licensePlate, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.odometer, serializer);
+    sse_encode_list_accessory_summary_dto(self.accessories, serializer);
   }
 
   @protected

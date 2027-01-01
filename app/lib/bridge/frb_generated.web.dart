@@ -7,6 +7,7 @@
 // ignore_for_file: argument_type_not_assignable
 
 import 'api/catalog.dart';
+import 'api/save.dart';
 import 'api/viewport.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -33,7 +34,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AccessorySummaryDto dco_decode_accessory_summary_dto(dynamic raw);
+
+  @protected
   ArchiveInfoDto dco_decode_archive_info_dto(dynamic raw);
+
+  @protected
+  BackupEntryDto dco_decode_backup_entry_dto(dynamic raw);
 
   @protected
   bool dco_decode_bool(dynamic raw);
@@ -49,6 +56,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  RgbColorDto dco_decode_box_autoadd_rgb_color_dto(dynamic raw);
 
   @protected
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
@@ -96,10 +106,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   IndexProgressDto dco_decode_index_progress_dto(dynamic raw);
 
   @protected
+  IntegrityReportDto dco_decode_integrity_report_dto(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<AccessorySummaryDto> dco_decode_list_accessory_summary_dto(dynamic raw);
+
+  @protected
   List<ArchiveInfoDto> dco_decode_list_archive_info_dto(dynamic raw);
+
+  @protected
+  List<BackupEntryDto> dco_decode_list_backup_entry_dto(dynamic raw);
 
   @protected
   List<CatalogItemDto> dco_decode_list_catalog_item_dto(dynamic raw);
@@ -117,6 +136,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<ProfileInfoDto> dco_decode_list_profile_info_dto(dynamic raw);
+
+  @protected
+  List<SaveSlotInfoDto> dco_decode_list_save_slot_info_dto(dynamic raw);
+
+  @protected
+  List<SlotHookupPairDto> dco_decode_list_slot_hookup_pair_dto(dynamic raw);
+
+  @protected
+  List<VehicleSummaryDto> dco_decode_list_vehicle_summary_dto(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -129,10 +160,48 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
+  RgbColorDto? dco_decode_opt_box_autoadd_rgb_color_dto(dynamic raw);
+
+  @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
 
   @protected
+  List<SlotHookupPairDto>? dco_decode_opt_list_slot_hookup_pair_dto(
+    dynamic raw,
+  );
+
+  @protected
   PresetPartDto dco_decode_preset_part_dto(dynamic raw);
+
+  @protected
+  ProfileInfoDto dco_decode_profile_info_dto(dynamic raw);
+
+  @protected
+  RestoreResultDto dco_decode_restore_result_dto(dynamic raw);
+
+  @protected
+  RgbColorDto dco_decode_rgb_color_dto(dynamic raw);
+
+  @protected
+  SaveCommitResultDto dco_decode_save_commit_result_dto(dynamic raw);
+
+  @protected
+  SaveMutationDto dco_decode_save_mutation_dto(dynamic raw);
+
+  @protected
+  SaveSessionDto dco_decode_save_session_dto(dynamic raw);
+
+  @protected
+  SaveSlotInfoDto dco_decode_save_slot_info_dto(dynamic raw);
+
+  @protected
+  SlotHookupPairDto dco_decode_slot_hookup_pair_dto(dynamic raw);
+
+  @protected
+  SnippetImportResultDto dco_decode_snippet_import_result_dto(dynamic raw);
+
+  @protected
+  SteamCloudStatusDto dco_decode_steam_cloud_status_dto(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -145,6 +214,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  VehicleSummaryDto dco_decode_vehicle_summary_dto(dynamic raw);
 
   @protected
   ViewportMetricsDto dco_decode_viewport_metrics_dto(dynamic raw);
@@ -161,7 +233,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AccessorySummaryDto sse_decode_accessory_summary_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ArchiveInfoDto sse_decode_archive_info_dto(SseDeserializer deserializer);
+
+  @protected
+  BackupEntryDto sse_decode_backup_entry_dto(SseDeserializer deserializer);
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
@@ -181,6 +261,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  RgbColorDto sse_decode_box_autoadd_rgb_color_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
@@ -230,10 +315,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   IndexProgressDto sse_decode_index_progress_dto(SseDeserializer deserializer);
 
   @protected
+  IntegrityReportDto sse_decode_integrity_report_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
+  List<AccessorySummaryDto> sse_decode_list_accessory_summary_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ArchiveInfoDto> sse_decode_list_archive_info_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BackupEntryDto> sse_decode_list_backup_entry_dto(
     SseDeserializer deserializer,
   );
 
@@ -261,6 +361,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<ProfileInfoDto> sse_decode_list_profile_info_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SaveSlotInfoDto> sse_decode_list_save_slot_info_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SlotHookupPairDto> sse_decode_list_slot_hookup_pair_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<VehicleSummaryDto> sse_decode_list_vehicle_summary_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -275,10 +395,58 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  RgbColorDto? sse_decode_opt_box_autoadd_rgb_color_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
+  List<SlotHookupPairDto>? sse_decode_opt_list_slot_hookup_pair_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PresetPartDto sse_decode_preset_part_dto(SseDeserializer deserializer);
+
+  @protected
+  ProfileInfoDto sse_decode_profile_info_dto(SseDeserializer deserializer);
+
+  @protected
+  RestoreResultDto sse_decode_restore_result_dto(SseDeserializer deserializer);
+
+  @protected
+  RgbColorDto sse_decode_rgb_color_dto(SseDeserializer deserializer);
+
+  @protected
+  SaveCommitResultDto sse_decode_save_commit_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SaveMutationDto sse_decode_save_mutation_dto(SseDeserializer deserializer);
+
+  @protected
+  SaveSessionDto sse_decode_save_session_dto(SseDeserializer deserializer);
+
+  @protected
+  SaveSlotInfoDto sse_decode_save_slot_info_dto(SseDeserializer deserializer);
+
+  @protected
+  SlotHookupPairDto sse_decode_slot_hookup_pair_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SnippetImportResultDto sse_decode_snippet_import_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SteamCloudStatusDto sse_decode_steam_cloud_status_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -291,6 +459,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  VehicleSummaryDto sse_decode_vehicle_summary_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ViewportMetricsDto sse_decode_viewport_metrics_dto(
@@ -313,8 +486,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_accessory_summary_dto(
+    AccessorySummaryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_archive_info_dto(
     ArchiveInfoDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_backup_entry_dto(
+    BackupEntryDto self,
     SseSerializer serializer,
   );
 
@@ -339,6 +524,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rgb_color_dto(
+    RgbColorDto self,
     SseSerializer serializer,
   );
 
@@ -418,11 +609,29 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_integrity_report_dto(
+    IntegrityReportDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_accessory_summary_dto(
+    List<AccessorySummaryDto> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_archive_info_dto(
     List<ArchiveInfoDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_backup_entry_dto(
+    List<BackupEntryDto> self,
     SseSerializer serializer,
   );
 
@@ -457,6 +666,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_profile_info_dto(
+    List<ProfileInfoDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_save_slot_info_dto(
+    List<SaveSlotInfoDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_slot_hookup_pair_dto(
+    List<SlotHookupPairDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_vehicle_summary_dto(
+    List<VehicleSummaryDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -475,10 +708,79 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_rgb_color_dto(
+    RgbColorDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_list_slot_hookup_pair_dto(
+    List<SlotHookupPairDto>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_preset_part_dto(PresetPartDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_profile_info_dto(
+    ProfileInfoDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_restore_result_dto(
+    RestoreResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rgb_color_dto(RgbColorDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_save_commit_result_dto(
+    SaveCommitResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_save_mutation_dto(
+    SaveMutationDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_save_session_dto(
+    SaveSessionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_save_slot_info_dto(
+    SaveSlotInfoDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_slot_hookup_pair_dto(
+    SlotHookupPairDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_snippet_import_result_dto(
+    SnippetImportResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_steam_cloud_status_dto(
+    SteamCloudStatusDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
@@ -491,6 +793,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_vehicle_summary_dto(
+    VehicleSummaryDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_viewport_metrics_dto(

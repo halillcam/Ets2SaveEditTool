@@ -288,4 +288,69 @@ accessory_wheel_data : custom_t.ftire
         assert!(stats.total_items > 1000);
         assert!(stats.truck_brands > 5);
     }
+
+    #[test]
+    #[ignore = "live ETS2 base_cfg.scs 3nK verification; run explicitly with --ignored"]
+    fn live_base_cfg_3nk_decode() {
+        let install = detect_ets2_installation().expect("detect ETS2");
+        let cfg_path = install.install_dir.join("base_cfg.scs");
+        assert!(cfg_path.is_file(), "base_cfg.scs missing");
+        let mut found_3nk = 0usize;
+        let mut decoded_3nk = 0usize;
+        // Parse the raw HashFS v2 single-entry payload directly because base_cfg.scs has no root listing.
+        let file_bytes = fs::read(&cfg_path).expect("read base_cfg.scs");
+        assert!(file_bytes.starts_with(b"SCS#") && file_bytes.len() >= 0x34);
+        let entry_comp_size = u32::from_le_bytes(file_bytes[0x10..0x14].try_into().unwrap()) as usize;
+        let meta_comp_size = u32::from_le_bytes(file_bytes[0x18..0x1C].try_into().unwrap()) as usize;
+        let entry_off = u64::from_le_bytes(file_bytes[0x1C..0x24].try_into().unwrap()) as usize;
+        let meta_off = u64::from_le_bytes(file_bytes[0x24..0x2C].try_into().unwrap()) as usize;
+        let mut entry_raw = Vec::new();
+        std::io::Read::read_to_end(
+            &mut flate2::read::ZlibDecoder::new(&file_bytes[entry_off..entry_off + entry_comp_size]),
+            &mut entry_raw,
+        )
+        .expect("inflate entry table");
+        let mut meta_raw = Vec::new();
+        std::io::Read::read_to_end(
+            &mut flate2::read::ZlibDecoder::new(&file_bytes[meta_off..meta_off + meta_comp_size]),
+            &mut meta_raw,
+        )
+        .expect("inflate meta table");
+        let entry_hash = u64::from_le_bytes(entry_raw[0..8].try_into().unwrap());
+        let meta_index = u32::from_le_bytes(entry_raw[8..12].try_into().unwrap()) as usize;
+        let desc = &meta_raw[meta_index * 4..meta_index * 4 + 4];
+        let part_off = (u16::from_le_bytes([desc[0], desc[1]]) as usize) | ((desc[2] as usize) << 16);
+        let header = &meta_raw[part_off * 4..part_off * 4 + 16];
+        let zsize = (u16::from_le_bytes([header[0], header[1]]) as usize) | ((header[2] as usize) << 16);
+        let comp = header[3] & 0xF0;
+        let block_off = u32::from_le_bytes(header[12..16].try_into().unwrap()) as usize * 16;
+        let payload_slice = &file_bytes[block_off..block_off + zsize];
+        let raw = if comp != 0 {
+            let mut out = Vec::new();
+            std::io::Read::read_to_end(&mut flate2::read::ZlibDecoder::new(payload_slice), &mut out)
+                .expect("inflate base_cfg payload");
+            out
+        } else {
+            payload_slice.to_vec()
+        };
+        println!(
+            "base_cfg.scs hash=0x{entry_hash:016x} comp=0x{comp:02x} len={} head={:02x?}",
+            raw.len(),
+            &raw[..raw.len().min(12)]
+        );
+        if raw.starts_with(b"3nK") {
+            found_3nk += 1;
+            let text = sii_codec::decode_sii_to_text(&raw).expect("decode live 3nK");
+            println!(
+                "decoded 3nK ({} -> {} bytes): {:?}",
+                raw.len(),
+                text.len(),
+                &text[..text.len().min(160)]
+            );
+            assert!(text.contains("SiiNunit") || text.is_ascii());
+            decoded_3nk += 1;
+        }
+        println!("base_cfg.scs 3nK summary: found={found_3nk} decoded={decoded_3nk}");
+        assert!(decoded_3nk > 0, "expected 3nK entry in base_cfg.scs");
+    }
 }
