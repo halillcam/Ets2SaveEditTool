@@ -94,6 +94,8 @@ void main() {
         .thenAnswer((_) async => sampleMetrics);
     when(() => repository.getSceneStats())
         .thenAnswer((_) async => sampleSceneStats);
+    when(() => repository.getProjectedSlotPins())
+        .thenAnswer((_) async => const []);
   });
 
   group('ViewportCubit', () {
@@ -435,6 +437,126 @@ void main() {
             .called(1);
         verify(() => repository.updatePaint(samplePaintUpdate)).called(1);
       },
+    );
+
+    blocTest<ViewportCubit, ViewportState>(
+      'toggles slot pins, highlights selected slot, and updates pins on tick',
+      setUp: () {
+        when(() => repository.initialize(width: 800, height: 600))
+            .thenAnswer((_) async => 21);
+        when(() => repository.getProjectedSlotPins()).thenAnswer(
+          (_) async => const [
+            ViewportSlotPin(
+              slotCategory: 'b_grill',
+              locatorName: 'b_grill',
+              u: 0.42,
+              v: 0.61,
+              depth: 0.5,
+              inFront: true,
+              isInterior: false,
+              mountedCount: 2,
+              isStacked: true,
+            ),
+          ],
+        );
+      },
+      build: () => ViewportCubit(
+        repository: repository,
+        frameInterval: const Duration(hours: 1),
+      ),
+      act: (cubit) async {
+        await cubit.initialize(width: 800, height: 600);
+        await cubit.tickFrame();
+        cubit.selectSlotCategory('b_grill');
+        await cubit.toggleSlotPins();
+        await cubit.toggleSlotPins();
+      },
+      expect: () => const [
+        ViewportState(
+          status: ViewportStatus.initializing,
+          width: 800,
+          height: 600,
+        ),
+        ViewportState(
+          status: ViewportStatus.ready,
+          textureId: 21,
+          width: 800,
+          height: 600,
+        ),
+        ViewportState(
+          status: ViewportStatus.ready,
+          textureId: 21,
+          width: 800,
+          height: 600,
+          metrics: sampleMetrics,
+          slotPins: [
+            ViewportSlotPin(
+              slotCategory: 'b_grill',
+              locatorName: 'b_grill',
+              u: 0.42,
+              v: 0.61,
+              depth: 0.5,
+              inFront: true,
+              isInterior: false,
+              mountedCount: 2,
+              isStacked: true,
+            ),
+          ],
+        ),
+        ViewportState(
+          status: ViewportStatus.ready,
+          textureId: 21,
+          width: 800,
+          height: 600,
+          metrics: sampleMetrics,
+          selectedSlotCategory: 'b_grill',
+          slotPins: [
+            ViewportSlotPin(
+              slotCategory: 'b_grill',
+              locatorName: 'b_grill',
+              u: 0.42,
+              v: 0.61,
+              depth: 0.5,
+              inFront: true,
+              isInterior: false,
+              mountedCount: 2,
+              isStacked: true,
+            ),
+          ],
+        ),
+        ViewportState(
+          status: ViewportStatus.ready,
+          textureId: 21,
+          width: 800,
+          height: 600,
+          metrics: sampleMetrics,
+          selectedSlotCategory: 'b_grill',
+          showSlotPins: false,
+          slotPins: [],
+        ),
+        ViewportState(
+          status: ViewportStatus.ready,
+          textureId: 21,
+          width: 800,
+          height: 600,
+          metrics: sampleMetrics,
+          selectedSlotCategory: 'b_grill',
+          showSlotPins: true,
+          slotPins: [
+            ViewportSlotPin(
+              slotCategory: 'b_grill',
+              locatorName: 'b_grill',
+              u: 0.42,
+              v: 0.61,
+              depth: 0.5,
+              inFront: true,
+              isInterior: false,
+              mountedCount: 2,
+              isStacked: true,
+            ),
+          ],
+        ),
+      ],
     );
   });
 }

@@ -26,8 +26,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
-  Win32Window::Size size(1280, 720);
-  if (!window.Create(L"ETS2 3D Save Editing Tool (Phase 0 PoC)", origin, size)) {
+  Win32Window::Size size(1440, 900);
+  if (!window.Create(L"Ets2 Save Edit Tool", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

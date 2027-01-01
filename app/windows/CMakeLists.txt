@@ -93,8 +93,19 @@ set(RUST_TARGET_SUBDIR "$<IF:$<CONFIG:Debug>,debug,release>")
 set(RUST_CARGO_PROFILE_FLAG "$<IF:$<CONFIG:Debug>,--profile=dev,--release>")
 set(BRIDGE_API_DLL "${RUST_WORKSPACE_DIR}/target/${RUST_TARGET_SUBDIR}/bridge_api.dll")
 
+find_program(CARGO_EXECUTABLE NAMES cargo
+  HINTS "$ENV{USERPROFILE}/.cargo/bin"
+)
+if(NOT CARGO_EXECUTABLE)
+  if(EXISTS "$ENV{USERPROFILE}/.cargo/bin/cargo.exe")
+    set(CARGO_EXECUTABLE "$ENV{USERPROFILE}/.cargo/bin/cargo.exe")
+  else()
+    set(CARGO_EXECUTABLE "cargo")
+  endif()
+endif()
+
 add_custom_target(build_bridge_api ALL
-  COMMAND cargo build -p bridge_api "${RUST_CARGO_PROFILE_FLAG}"
+  COMMAND "${CARGO_EXECUTABLE}" build -p bridge_api "${RUST_CARGO_PROFILE_FLAG}"
   WORKING_DIRECTORY "${RUST_WORKSPACE_DIR}"
   BYPRODUCTS "${BRIDGE_API_DLL}"
   COMMENT "Building Rust bridge_api.dll ($<CONFIG>)..."

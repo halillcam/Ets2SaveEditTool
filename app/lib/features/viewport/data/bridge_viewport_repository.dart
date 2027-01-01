@@ -182,6 +182,26 @@ class BridgeViewportRepository implements ViewportRepository {
   }
 
   @override
+  Future<List<ViewportSlotPin>> getProjectedSlotPins() async {
+    final dtos = frb.getProjectedSlotPins();
+    return dtos
+        .map(
+          (dto) => ViewportSlotPin(
+            slotCategory: dto.slotCategory,
+            locatorName: dto.locatorName,
+            u: dto.u,
+            v: dto.v,
+            depth: dto.depth,
+            inFront: dto.inFront,
+            isInterior: dto.isInterior,
+            mountedCount: dto.mountedCount,
+            isStacked: dto.isStacked,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  @override
   Future<ViewportMetrics> tickAndGetMetrics() async {
     final dto = frb.tickViewportFrame();
     return ViewportMetrics(

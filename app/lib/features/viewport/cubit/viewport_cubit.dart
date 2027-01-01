@@ -24,6 +24,7 @@ class ViewportCubit extends Cubit<ViewportState> {
   Timer? _frameTimer;
   bool _isTickInFlight = false;
   bool _isDisposed = false;
+  bool _frameLoopEnabled = true;
 
   /// Initializes the GPU renderer and starts the 60 FPS frame pump.
   Future<void> initialize({required int width, required int height}) async {
@@ -61,7 +62,9 @@ class ViewportCubit extends Cubit<ViewportState> {
           height: clampedHeight,
         ),
       );
-      _startFrameLoop();
+      if (_frameLoopEnabled) {
+        _startFrameLoop();
+      }
       final previewProfiles = profileRepository;
       if (previewProfiles != null) {
         unawaited(_tryAutoLoadLocalPreview(previewProfiles));
@@ -123,11 +126,15 @@ class ViewportCubit extends Cubit<ViewportState> {
         gameSiiPath: targetSlot.gameSiiPath,
       );
       final stats = await _repository.getSceneStats();
+      final pins = state.showSlotPins
+          ? await _safeFetchSlotPins()
+          : const <ViewportSlotPin>[];
       if (!isClosed && !_isDisposed && state.status == ViewportStatus.ready) {
         emit(
           state.copyWith(
             lastAssemblyReport: report,
             sceneStats: stats,
+            slotPins: pins,
             cameraMode: stats.cameraMode,
             showLocators: stats.showLocators,
           ),
@@ -306,6 +313,63 @@ class ViewportCubit extends Cubit<ViewportState> {
   /// Toggles the 3D locator overlay.
   Future<void> toggleLocators() => setShowLocators(!state.showLocators);
 
+  /// Enables or disables the interactive ETS2-style 3D slot pins overlay.
+  Future<void> setShowSlotPins(bool show) async {
+    if (show == state.showSlotPins) {
+      return;
+    }
+    if (!show) {
+      emit(state.copyWith(showSlotPins: false, slotPins: const []));
+      return;
+    }
+    final pins = state.status == ViewportStatus.ready
+        ? await _safeFetchSlotPins()
+        : const <ViewportSlotPin>[];
+    if (!isClosed && !_isDisposed) {
+      emit(state.copyWith(showSlotPins: true, slotPins: pins));
+    }
+  }
+
+  /// Toggles the interactive 3D slot pins overlay.
+  Future<void> toggleSlotPins() => setShowSlotPins(!state.showSlotPins);
+
+  /// Highlights the active slot pin corresponding to a selected slot category.
+  void selectSlotCategory(String? slotCategory) {
+    final normalized = slotCategory?.trim().toLowerCase();
+    if (normalized == null || normalized.isEmpty) {
+      if (state.selectedSlotCategory != null) {
+        emit(state.copyWith(clearSelectedSlot: true));
+      }
+      return;
+    }
+    if (state.selectedSlotCategory != normalized) {
+      emit(state.copyWith(selectedSlotCategory: normalized));
+    }
+  }
+
+  /// Starts or pauses the 60 Hz frame pump (paused when leaving the 3D Editor tab).
+  void setFrameLoopEnabled(bool enabled) {
+    _frameLoopEnabled = enabled;
+    if (!enabled) {
+      _stopFrameLoop();
+      return;
+    }
+    if (state.status == ViewportStatus.ready && _frameTimer == null) {
+      _startFrameLoop();
+    }
+  }
+
+  /// Refreshes projected slot pins immediately (useful after camera presets or edits).
+  Future<void> refreshSlotPins() async {
+    if (state.status != ViewportStatus.ready || !state.showSlotPins) {
+      return;
+    }
+    final pins = await _safeFetchSlotPins();
+    if (!isClosed && !_isDisposed && !_pinListsClose(state.slotPins, pins)) {
+      emit(state.copyWith(slotPins: pins));
+    }
+  }
+
   /// Refreshes scene geometry and CPU/GPU LRU cache telemetry.
   Future<void> refreshSceneStats() async {
     if (state.status != ViewportStatus.ready) {
@@ -365,12 +429,16 @@ class ViewportCubit extends Cubit<ViewportState> {
         modsDir: modsDir,
       );
       final stats = await _repository.getSceneStats();
+      final pins = state.showSlotPins
+          ? await _safeFetchSlotPins()
+          : const <ViewportSlotPin>[];
       if (!isClosed && !_isDisposed) {
         emit(
           state.copyWith(
             isSceneBusy: false,
             lastAssemblyReport: report,
             sceneStats: stats,
+            slotPins: pins,
             cameraMode: stats.cameraMode,
             showLocators: stats.showLocators,
           ),
@@ -393,11 +461,15 @@ class ViewportCubit extends Cubit<ViewportState> {
     try {
       final report = await _repository.mountAccessory(accessory);
       final stats = await _repository.getSceneStats();
+      final pins = state.showSlotPins
+          ? await _safeFetchSlotPins()
+          : state.slotPins;
       if (!isClosed && !_isDisposed) {
         emit(
           state.copyWith(
             lastPartMountReport: report,
             sceneStats: stats,
+            slotPins: pins,
           ),
         );
       }
@@ -421,11 +493,15 @@ class ViewportCubit extends Cubit<ViewportState> {
         newAccessory: newAccessory,
       );
       final stats = await _repository.getSceneStats();
+      final pins = state.showSlotPins
+          ? await _safeFetchSlotPins()
+          : state.slotPins;
       if (!isClosed && !_isDisposed) {
         emit(
           state.copyWith(
             lastPartMountReport: report,
             sceneStats: stats,
+            slotPins: pins,
           ),
         );
       }
@@ -443,8 +519,11 @@ class ViewportCubit extends Cubit<ViewportState> {
     try {
       await _repository.removeAccessory(unitId);
       final stats = await _repository.getSceneStats();
+      final pins = state.showSlotPins
+          ? await _safeFetchSlotPins()
+          : state.slotPins;
       if (!isClosed && !_isDisposed) {
-        emit(state.copyWith(sceneStats: stats));
+        emit(state.copyWith(sceneStats: stats, slotPins: pins));
       }
     } catch (error) {
       _emitErrorIfActive(error);
@@ -500,6 +579,7 @@ class ViewportCubit extends Cubit<ViewportState> {
         emit(
           state.copyWith(
             sceneStats: stats,
+            slotPins: const [],
             clearSceneReports: true,
           ),
         );
@@ -526,7 +606,7 @@ class ViewportCubit extends Cubit<ViewportState> {
     }
   }
 
-  /// Advances a single frame and updates telemetry metrics.
+  /// Advances a single frame and updates telemetry metrics and slot pins.
   Future<void> tickFrame() async {
     if (state.status != ViewportStatus.ready || _isTickInFlight || isClosed) {
       return;
@@ -535,14 +615,56 @@ class ViewportCubit extends Cubit<ViewportState> {
     _isTickInFlight = true;
     try {
       final metrics = await _repository.tickAndGetMetrics();
+      final pins = state.showSlotPins ? await _safeFetchSlotPins() : null;
       if (!isClosed && !_isDisposed && state.status == ViewportStatus.ready) {
-        emit(state.copyWith(metrics: metrics));
+        final nextPins = (pins != null && !_pinListsClose(state.slotPins, pins))
+            ? pins
+            : state.slotPins;
+        emit(
+          state.copyWith(
+            metrics: metrics,
+            slotPins: nextPins,
+          ),
+        );
       }
     } catch (error) {
       _emitErrorIfActive(error);
     } finally {
       _isTickInFlight = false;
     }
+  }
+
+  Future<List<ViewportSlotPin>> _safeFetchSlotPins() async {
+    try {
+      return await _repository.getProjectedSlotPins();
+    } catch (_) {
+      return state.slotPins;
+    }
+  }
+
+  bool _pinListsClose(List<ViewportSlotPin> a, List<ViewportSlotPin> b) {
+    if (identical(a, b)) {
+      return true;
+    }
+    if (a.length != b.length) {
+      return false;
+    }
+    const eps = 0.0005;
+    for (var i = 0; i < a.length; i++) {
+      final pa = a[i];
+      final pb = b[i];
+      if (pa.slotCategory != pb.slotCategory ||
+          pa.locatorName != pb.locatorName ||
+          pa.mountedCount != pb.mountedCount ||
+          pa.isStacked != pb.isStacked ||
+          pa.isInterior != pb.isInterior ||
+          pa.inFront != pb.inFront ||
+          (pa.u - pb.u).abs() > eps ||
+          (pa.v - pb.v).abs() > eps) {
+        return false;
+      }
+    }
+    return true;
   }
 
   void _startFrameLoop() {

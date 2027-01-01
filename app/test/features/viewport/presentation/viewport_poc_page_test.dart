@@ -41,6 +41,8 @@ void main() {
     when(() => repository.setCameraPreset(any())).thenAnswer((_) async {});
     when(() => repository.setCameraMode(any())).thenAnswer((_) async {});
     when(() => repository.setShowLocators(any())).thenAnswer((_) async {});
+    when(() => repository.getProjectedSlotPins())
+        .thenAnswer((_) async => const []);
     when(() => repository.tickAndGetMetrics()).thenAnswer(
       (_) async => const ViewportMetrics(
         fps: 60.0,

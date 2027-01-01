@@ -128,6 +128,44 @@ class ViewportSceneStats extends Equatable {
       ];
 }
 
+/// Screen-space projected interactive slot pin on the live 3D viewport.
+class ViewportSlotPin extends Equatable {
+  const ViewportSlotPin({
+    required this.slotCategory,
+    required this.locatorName,
+    required this.u,
+    required this.v,
+    required this.depth,
+    required this.inFront,
+    required this.isInterior,
+    required this.mountedCount,
+    required this.isStacked,
+  });
+
+  final String slotCategory;
+  final String locatorName;
+  final double u;
+  final double v;
+  final double depth;
+  final bool inFront;
+  final bool isInterior;
+  final int mountedCount;
+  final bool isStacked;
+
+  @override
+  List<Object?> get props => [
+        slotCategory,
+        locatorName,
+        u,
+        v,
+        depth,
+        inFront,
+        isInterior,
+        mountedCount,
+        isStacked,
+      ];
+}
+
 /// Summary returned after assembling a full vehicle from a save file.
 class ViewportAssemblyReport extends Equatable {
   const ViewportAssemblyReport({
@@ -334,6 +372,9 @@ abstract class ViewportRepository {
 
   /// Flushes CPU and GPU LRU asset caches.
   Future<void> clearCaches();
+
+  /// Fetches screen-space projected interactive slot pins for the active camera mode.
+  Future<List<ViewportSlotPin>> getProjectedSlotPins();
 
   /// Renders a frame when requested or fetches the latest telemetry snapshot.
   Future<ViewportMetrics> tickAndGetMetrics();

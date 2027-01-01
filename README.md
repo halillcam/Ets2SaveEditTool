@@ -2,7 +2,7 @@
 
 Open-source 3D save editor for **Euro Truck Simulator 2** built with **Flutter (Windows Desktop)** and **Rust (`wgpu` / DirectX 12)**.
 
-> **Status:** Phase 3 — Native Rust HashFS v2 GDeflate/DDS media reader, `.pmd`/`.pmg`/`.mat`/`.tobj`/`.dds` BCn GPU loader with LRU caching, hierarchical locator + stacked/hookup 3D assembly, `eut2.truckpaint` WGSL shader, exterior/interior camera modes, and Flutter `ViewportCubit` bridge.
+> **Status:** Phase 4 — Approved CAD Studio desktop UI (Setup/Indexer, Profiles/Saves/Backups, Garage Fleet, 3D Vehicle Editor), clickable ETS2 service-bay 3D slot pins, custom Windows app icon, and isolated 60 FPS Flutter Cubit integration.
 
 ## Goals
 

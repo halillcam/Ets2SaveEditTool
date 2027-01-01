@@ -22,6 +22,9 @@ class ViewportState extends Equatable {
     this.cameraMode = ViewportCameraMode.exterior,
     this.activePreset = ViewportCameraPreset.isometric,
     this.showLocators = false,
+    this.showSlotPins = true,
+    this.slotPins = const [],
+    this.selectedSlotCategory,
     this.isSceneBusy = false,
     this.lastAssemblyReport,
     this.lastPartMountReport,
@@ -37,6 +40,9 @@ class ViewportState extends Equatable {
   final ViewportCameraMode cameraMode;
   final ViewportCameraPreset activePreset;
   final bool showLocators;
+  final bool showSlotPins;
+  final List<ViewportSlotPin> slotPins;
+  final String? selectedSlotCategory;
   final bool isSceneBusy;
   final ViewportAssemblyReport? lastAssemblyReport;
   final ViewportPartMountReport? lastPartMountReport;
@@ -52,6 +58,10 @@ class ViewportState extends Equatable {
     ViewportCameraMode? cameraMode,
     ViewportCameraPreset? activePreset,
     bool? showLocators,
+    bool? showSlotPins,
+    List<ViewportSlotPin>? slotPins,
+    String? selectedSlotCategory,
+    bool clearSelectedSlot = false,
     bool? isSceneBusy,
     ViewportAssemblyReport? lastAssemblyReport,
     ViewportPartMountReport? lastPartMountReport,
@@ -69,6 +79,11 @@ class ViewportState extends Equatable {
       cameraMode: cameraMode ?? this.cameraMode,
       activePreset: activePreset ?? this.activePreset,
       showLocators: showLocators ?? this.showLocators,
+      showSlotPins: showSlotPins ?? this.showSlotPins,
+      slotPins: slotPins ?? this.slotPins,
+      selectedSlotCategory: clearSelectedSlot
+          ? null
+          : (selectedSlotCategory ?? this.selectedSlotCategory),
       isSceneBusy: isSceneBusy ?? this.isSceneBusy,
       lastAssemblyReport: clearSceneReports
           ? null
@@ -91,6 +106,9 @@ class ViewportState extends Equatable {
         cameraMode,
         activePreset,
         showLocators,
+        showSlotPins,
+        slotPins,
+        selectedSlotCategory,
         isSceneBusy,
         lastAssemblyReport,
         lastPartMountReport,

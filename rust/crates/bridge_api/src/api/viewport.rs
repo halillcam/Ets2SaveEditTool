@@ -7,7 +7,7 @@ use anyhow::{Result, anyhow};
 use flutter_rust_bridge::frb;
 use renderer_wgpu::{
     AssemblyReport, CameraMode, CameraPreset, CpuAssetCacheStats, FrameTelemetry, PartMountReport,
-    SceneRenderer, SceneStats, VehicleAssembler,
+    ProjectedSlotPin, SceneRenderer, SceneStats, VehicleAssembler,
 };
 use scs_archive::{ScsVfs, detect_ets2_installation, validate_ets2_directory};
 use sii_codec::{AccessorySummary, SiiDocument, SlotHookupPair};
@@ -169,6 +169,36 @@ impl ViewportSceneStatsDto {
             cpu_cache_misses: cpu_misses,
             cpu_cache_evictions: cpu_evictions,
             hookup_defs_indexed: cpu.hookup_defs_indexed as u32,
+        }
+    }
+}
+
+/// Screen-space projected interactive slot pin matching ETS2's service nodes.
+#[derive(Debug, Clone)]
+pub struct ViewportSlotPinDto {
+    pub slot_category: String,
+    pub locator_name: String,
+    pub u: f32,
+    pub v: f32,
+    pub depth: f32,
+    pub in_front: bool,
+    pub is_interior: bool,
+    pub mounted_count: u32,
+    pub is_stacked: bool,
+}
+
+impl From<ProjectedSlotPin> for ViewportSlotPinDto {
+    fn from(value: ProjectedSlotPin) -> Self {
+        Self {
+            slot_category: value.slot_category,
+            locator_name: value.locator_name,
+            u: value.u,
+            v: value.v,
+            depth: value.depth,
+            in_front: value.in_front,
+            is_interior: value.is_interior,
+            mounted_count: value.mounted_count as u32,
+            is_stacked: value.is_stacked,
         }
     }
 }
@@ -734,6 +764,7 @@ pub fn clear_viewport_scene() -> Result<()> {
         .as_mut()
         .ok_or_else(|| anyhow!("viewport is not initialized"))?;
 
+    session.assembler.clear_locators();
     session.renderer.clear_scene();
     Ok(())
 }
@@ -754,6 +785,24 @@ pub fn clear_viewport_caches() -> Result<()> {
         vfs.evict_lazy_archives();
     }
     Ok(())
+}
+
+/// Returns screen-space projected interactive slot pins for the active camera mode.
+#[frb(sync)]
+pub fn get_projected_slot_pins() -> Result<Vec<ViewportSlotPinDto>> {
+    let guard = session_mutex()
+        .lock()
+        .map_err(|_| anyhow!("viewport state lock poisoned"))?;
+    let session = guard
+        .as_ref()
+        .ok_or_else(|| anyhow!("viewport is not initialized"))?;
+
+    Ok(session
+        .assembler
+        .projected_slot_pins(&session.renderer)
+        .into_iter()
+        .map(Into::into)
+        .collect())
 }
 
 /// Renders the next frame, notifies Flutter's compositor, and returns telemetry.

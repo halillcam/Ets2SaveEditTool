@@ -21,11 +21,33 @@ use scs_model::pmg::{PmgModel, PmgPiece};
 use scs_model::tobj::TobjAsset;
 use sii_codec::{AccessorySummary, VehicleSummary, parse_sii_float, parse_sii_rgb};
 
+use crate::camera::CameraMode;
 use crate::error::RendererError;
 use crate::gpu_assets::{
     GpuTexture, MeshVertex, TruckpaintParams, build_material_uniform, is_clamp_address,
 };
 use crate::renderer::{PartVisibility, SceneDrawItem, SceneRenderer};
+
+/// Screen-space projected interactive slot pin matching ETS2's in-game service nodes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProjectedSlotPin {
+    pub slot_category: String,
+    pub locator_name: String,
+    pub u: f32,
+    pub v: f32,
+    pub depth: f32,
+    pub in_front: bool,
+    pub is_interior: bool,
+    pub mounted_count: usize,
+    pub is_stacked: bool,
+}
+
+#[derive(Debug, Clone)]
+struct RecordedLocator {
+    name: String,
+    world_transform: Mat4,
+    is_interior: bool,
+}
 
 const CPU_PMD_BUDGET_BYTES: usize = 8 * 1024 * 1024;
 const CPU_PMG_BUDGET_BYTES: usize = 48 * 1024 * 1024;
@@ -317,7 +339,10 @@ impl ScsAssetCache {
 pub struct VehicleAssembler {
     pub cache: ScsAssetCache,
     locators: HashMap<String, Vec<Mat4>>,
+    recorded_locators: Vec<RecordedLocator>,
     all_locator_transforms: Vec<Mat4>,
+    mounted_slot_counts: HashMap<String, usize>,
+    part_slot_categories: HashMap<String, String>,
     active_paint: TruckpaintParams,
     bbox_min: Vec3,
     bbox_max: Vec3,
@@ -335,12 +360,76 @@ impl VehicleAssembler {
         Self {
             cache: ScsAssetCache::new(),
             locators: HashMap::new(),
+            recorded_locators: Vec::new(),
             all_locator_transforms: Vec::new(),
+            mounted_slot_counts: HashMap::new(),
+            part_slot_categories: HashMap::new(),
             active_paint: TruckpaintParams::default(),
             bbox_min: Vec3::splat(f32::INFINITY),
             bbox_max: Vec3::splat(f32::NEG_INFINITY),
             vehicle_id: String::new(),
         }
+    }
+
+    /// Projects meaningful vehicle slot locators into normalized `[0, 1]` screen coordinates
+    /// for interactive ETS2-service-style circular pins on top of the live 3D viewport.
+    pub fn projected_slot_pins(&self, renderer: &SceneRenderer) -> Vec<ProjectedSlotPin> {
+        let mode = renderer.camera_mode();
+        let want_interior = mode == CameraMode::Interior;
+        let view_proj = renderer.view_proj_matrix();
+        let mut seen_slots = HashSet::new();
+        let mut pins = Vec::new();
+
+        for loc in &self.recorded_locators {
+            if loc.is_interior != want_interior {
+                continue;
+            }
+            let Some(slot_category) = classify_pin_slot_category(&loc.name, want_interior) else {
+                continue;
+            };
+            if !seen_slots.insert(slot_category.clone()) {
+                continue;
+            }
+
+            let world_pos = loc.world_transform.transform_point3(Vec3::ZERO);
+            let clip = view_proj * world_pos.extend(1.0);
+            let in_front = clip.w > 0.001;
+            if !in_front {
+                continue;
+            }
+            let ndc = clip.truncate() / clip.w;
+            let u = (ndc.x + 1.0) * 0.5;
+            let v = (1.0 - ndc.y) * 0.5;
+            let depth = ndc.z;
+
+            if !(0.0..=1.0).contains(&depth)
+                || !(-0.02..=1.02).contains(&u)
+                || !(-0.02..=1.02).contains(&v)
+            {
+                continue;
+            }
+
+            let mounted_count = self
+                .mounted_slot_counts
+                .get(&slot_category)
+                .copied()
+                .unwrap_or(0);
+            pins.push(ProjectedSlotPin {
+                slot_category,
+                locator_name: loc.name.clone(),
+                u,
+                v,
+                depth,
+                in_front,
+                is_interior: loc.is_interior,
+                mounted_count,
+                is_stacked: mounted_count > 1,
+            });
+        }
+
+        // Draw farthest pins first so nearer pins sit on top cleanly.
+        pins.sort_by(|a, b| b.depth.total_cmp(&a.depth));
+        pins
     }
 
     /// Returns the currently active [`TruckpaintParams`].
@@ -368,10 +457,23 @@ impl VehicleAssembler {
         let start = Instant::now();
         renderer.clear_scene();
         self.locators.clear();
+        self.recorded_locators.clear();
         self.all_locator_transforms.clear();
+        self.mounted_slot_counts.clear();
+        self.part_slot_categories.clear();
         self.bbox_min = Vec3::splat(f32::INFINITY);
         self.bbox_max = Vec3::splat(f32::NEG_INFINITY);
         self.vehicle_id = vehicle.unit_id.clone();
+
+        for acc in &vehicle.accessories {
+            if acc.unit_type == "vehicle_paint_job_accessory" || acc.slot_category == "paint_job" {
+                continue;
+            }
+            let cat = acc.slot_category.to_ascii_lowercase();
+            self.part_slot_categories
+                .insert(acc.unit_id.clone(), cat.clone());
+            *self.mounted_slot_counts.entry(cat).or_insert(0) += 1;
+        }
 
         // Step 1: Resolve active paint job from vehicle_paint_job_accessory.
         self.active_paint = self.resolve_vehicle_paint(vfs, vehicle)?;
@@ -618,6 +720,21 @@ impl VehicleAssembler {
         renderer.push_draw_items(new_items);
         renderer.set_locator_gizmos(&self.all_locator_transforms);
 
+        if added > 0 {
+            let cat = accessory.slot_category.to_ascii_lowercase();
+            if let Some(prev_cat) = self
+                .part_slot_categories
+                .insert(accessory.unit_id.clone(), cat.clone())
+                && let Some(count) = self.mounted_slot_counts.get_mut(&prev_cat)
+            {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    self.mounted_slot_counts.remove(&prev_cat);
+                }
+            }
+            *self.mounted_slot_counts.entry(cat).or_insert(0) += 1;
+        }
+
         Ok(PartMountReport {
             part_id: accessory.unit_id.clone(),
             slot_category: accessory.slot_category.clone(),
@@ -635,13 +752,30 @@ impl VehicleAssembler {
         old_unit_id: &str,
         new_accessory: &AccessorySummary,
     ) -> Result<PartMountReport, RendererError> {
-        let _ = renderer.remove_part_draw_items(old_unit_id);
+        let _ = self.remove_accessory(renderer, old_unit_id);
         self.mount_accessory(renderer, vfs, new_accessory)
     }
 
     /// Removes all draw items belonging to `unit_id` from the live scene.
     pub fn remove_accessory(&mut self, renderer: &mut SceneRenderer, unit_id: &str) -> usize {
+        if let Some(cat) = self.part_slot_categories.remove(unit_id)
+            && let Some(count) = self.mounted_slot_counts.get_mut(&cat)
+        {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                self.mounted_slot_counts.remove(&cat);
+            }
+        }
         renderer.remove_part_draw_items(unit_id)
+    }
+
+    /// Clears recorded locators and slot counts (called alongside `clear_scene`).
+    pub fn clear_locators(&mut self) {
+        self.locators.clear();
+        self.recorded_locators.clear();
+        self.all_locator_transforms.clear();
+        self.mounted_slot_counts.clear();
+        self.part_slot_categories.clear();
     }
 
     /// Updates `eut2.truckpaint` colors/mask in-place without re-uploading any meshes.
@@ -871,10 +1005,18 @@ impl VehicleAssembler {
                     loc.position,
                 );
                 let world = world_transform * local;
+                let lower_name = loc.name.to_ascii_lowercase();
+                let is_interior_loc = visibility == PartVisibility::InteriorOnly
+                    || is_known_interior_locator(&lower_name);
                 self.locators
-                    .entry(loc.name.to_ascii_lowercase())
+                    .entry(lower_name.clone())
                     .or_default()
                     .push(world);
+                self.recorded_locators.push(RecordedLocator {
+                    name: lower_name,
+                    world_transform: world,
+                    is_interior: is_interior_loc,
+                });
                 self.all_locator_transforms.push(world);
             }
         }
@@ -1178,6 +1320,104 @@ fn is_chassis_origin_slot(slot: &str) -> bool {
             | "f_mudflap"
             | "doorstep"
     )
+}
+
+fn is_known_interior_locator(name: &str) -> bool {
+    matches!(
+        name,
+        "set_dashbrd"
+            | "set_lglass"
+            | "set_glass"
+            | "set_cuphold"
+            | "set_cabinet"
+            | "set_bed"
+            | "steering_w"
+            | "drv_plate"
+            | "codrv_plate"
+            | "toyseat"
+            | "toybig"
+            | "toyhang"
+            | "toyac"
+            | "toybed"
+            | "toystand"
+            | "curtain_f"
+            | "f_int_panel"
+            | "f_int_trim"
+            | "dashbrd_col"
+            | "seats"
+            | "intlight_bck"
+            | "int_light"
+    ) || name.starts_with("set_dash")
+        || name.starts_with("set_glass")
+        || name.starts_with("set_lglass")
+        || name.starts_with("toy")
+}
+
+fn classify_pin_slot_category(locator_name: &str, want_interior: bool) -> Option<String> {
+    let lower = locator_name.to_ascii_lowercase();
+    if lower.starts_with("wheel_f_") {
+        return (!want_interior).then(|| "f_tire".to_owned());
+    }
+    if lower.starts_with("wheel_r_") {
+        return (!want_interior).then(|| "r_tire".to_owned());
+    }
+
+    if want_interior {
+        return match lower.as_str() {
+            "set_dashbrd" | "set_lglass" | "set_glass" | "set_cuphold" | "set_cabinet"
+            | "set_bed" | "steering_w" | "drv_plate" | "codrv_plate" | "toyseat" | "toybig"
+            | "toyhang" | "toyac" | "toybed" | "toystand" | "curtain_f" | "f_int_panel"
+            | "f_int_trim" | "dashbrd_col" | "seats" | "intlight_bck" | "int_light" => Some(lower),
+            _ => None,
+        };
+    }
+
+    match lower.as_str() {
+        "b_grill"
+        | "r_grill"
+        | "f_grill"
+        | "sunshld"
+        | "f_bumper"
+        | "r_bumper"
+        | "f_mudflap"
+        | "r_mudflap"
+        | "f_fender_chs"
+        | "f_fender_cab"
+        | "r_fender"
+        | "r_fendr_top"
+        | "sideskirt"
+        | "exhaust"
+        | "exhaust_l"
+        | "exhaust_r"
+        | "tank"
+        | "mirror"
+        | "f_mirror"
+        | "s_mirror"
+        | "beacon"
+        | "horn"
+        | "l_horn"
+        | "r_horn"
+        | "f_light_top"
+        | "f_light_mid"
+        | "f_light_chs"
+        | "f_intake_cab"
+        | "f_intake_chs"
+        | "f_inlay_cab"
+        | "f_inlay_chs"
+        | "f_badge"
+        | "f_logo"
+        | "f_wnd_frame"
+        | "doorhndl"
+        | "doorstep"
+        | "s_panel"
+        | "c_equip"
+        | "r_chs_cover"
+        | "r_cab_plate"
+        | "trlr_cables"
+        | "s_deflector"
+        | "r_deflector" => Some(lower),
+        _ => None,
+    }
 }
 
 fn is_wheel_slot(slot: &str) -> bool {
@@ -1570,6 +1810,58 @@ accessory_hookup_data : bibendum.addon_hookup
                 .and_then(|m| m.model.as_deref()),
             Some("/vehicle/truck/upgrade/r_grill/bibendum.pmd")
         );
+    }
+
+    #[test]
+    fn projects_slot_pins_and_filters_by_camera_mode_and_stacked_counts() {
+        let mut renderer = SceneRenderer::new(1280, 720).expect("renderer");
+        renderer.set_camera_preset(crate::camera::CameraPreset::Front);
+
+        let mut assembler = VehicleAssembler::new();
+        assembler.recorded_locators.push(RecordedLocator {
+            name: "b_grill".to_owned(),
+            world_transform: Mat4::from_translation(Vec3::new(0.0, 1.0, -2.5)),
+            is_interior: false,
+        });
+        assembler.recorded_locators.push(RecordedLocator {
+            name: "wheel_f_0_0".to_owned(),
+            world_transform: Mat4::from_translation(Vec3::new(-1.1, 0.5, -1.6)),
+            is_interior: false,
+        });
+        assembler.recorded_locators.push(RecordedLocator {
+            name: "slot_0".to_owned(),
+            world_transform: Mat4::from_translation(Vec3::new(0.0, 2.0, -2.0)),
+            is_interior: false,
+        });
+        assembler.recorded_locators.push(RecordedLocator {
+            name: "steering_w".to_owned(),
+            world_transform: Mat4::from_translation(Vec3::new(0.0, 2.2, -1.65)),
+            is_interior: true,
+        });
+        assembler.mounted_slot_counts.insert("b_grill".to_owned(), 2);
+
+        let ext_pins = assembler.projected_slot_pins(&renderer);
+        let b_grill = ext_pins
+            .iter()
+            .find(|p| p.slot_category == "b_grill")
+            .expect("b_grill pin present");
+        assert_eq!(b_grill.locator_name, "b_grill");
+        assert!(b_grill.in_front);
+        assert!(!b_grill.is_interior);
+        assert_eq!(b_grill.mounted_count, 2);
+        assert!(b_grill.is_stacked);
+        assert!((0.0..=1.0).contains(&b_grill.u));
+        assert!((0.0..=1.0).contains(&b_grill.v));
+        assert!(ext_pins.iter().any(|p| p.slot_category == "f_tire"));
+        assert!(!ext_pins.iter().any(|p| p.slot_category == "slot_0"));
+        assert!(!ext_pins.iter().any(|p| p.slot_category == "steering_w"));
+
+        renderer.set_camera_mode(CameraMode::Interior);
+        renderer.set_interior_anchor(Vec3::new(0.0, 2.2, -1.65));
+        let int_pins = assembler.projected_slot_pins(&renderer);
+        assert_eq!(int_pins.len(), 1);
+        assert_eq!(int_pins[0].slot_category, "steering_w");
+        assert!(int_pins[0].is_interior);
     }
 
     #[test]

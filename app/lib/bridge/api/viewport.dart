@@ -8,7 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `ensure_session_vfs`, `from_parts`, `open_lazy_vfs`, `parse_rgb_opt`, `session_mutex`, `to_accessory_summary`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ViewportSession`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Initializes the DX12 `wgpu` renderer, registers the zero-copy Flutter texture,
 /// renders the first frame, and returns the Flutter external texture ID.
@@ -123,6 +123,10 @@ void clearViewportScene() =>
 /// Flushes CPU and GPU LRU asset caches and evicts lazily opened archive handles.
 void clearViewportCaches() =>
     RustLib.instance.api.crateApiViewportClearViewportCaches();
+
+/// Returns screen-space projected interactive slot pins for the active camera mode.
+List<ViewportSlotPinDto> getProjectedSlotPins() =>
+    RustLib.instance.api.crateApiViewportGetProjectedSlotPins();
 
 /// Renders the next frame, notifies Flutter's compositor, and returns telemetry.
 ViewportMetricsDto tickViewportFrame() =>
@@ -478,4 +482,56 @@ class ViewportSceneStatsDto {
           cpuCacheMisses == other.cpuCacheMisses &&
           cpuCacheEvictions == other.cpuCacheEvictions &&
           hookupDefsIndexed == other.hookupDefsIndexed;
+}
+
+/// Screen-space projected interactive slot pin matching ETS2's service nodes.
+class ViewportSlotPinDto {
+  final String slotCategory;
+  final String locatorName;
+  final double u;
+  final double v;
+  final double depth;
+  final bool inFront;
+  final bool isInterior;
+  final int mountedCount;
+  final bool isStacked;
+
+  const ViewportSlotPinDto({
+    required this.slotCategory,
+    required this.locatorName,
+    required this.u,
+    required this.v,
+    required this.depth,
+    required this.inFront,
+    required this.isInterior,
+    required this.mountedCount,
+    required this.isStacked,
+  });
+
+  @override
+  int get hashCode =>
+      slotCategory.hashCode ^
+      locatorName.hashCode ^
+      u.hashCode ^
+      v.hashCode ^
+      depth.hashCode ^
+      inFront.hashCode ^
+      isInterior.hashCode ^
+      mountedCount.hashCode ^
+      isStacked.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ViewportSlotPinDto &&
+          runtimeType == other.runtimeType &&
+          slotCategory == other.slotCategory &&
+          locatorName == other.locatorName &&
+          u == other.u &&
+          v == other.v &&
+          depth == other.depth &&
+          inFront == other.inFront &&
+          isInterior == other.isInterior &&
+          mountedCount == other.mountedCount &&
+          isStacked == other.isStacked;
 }

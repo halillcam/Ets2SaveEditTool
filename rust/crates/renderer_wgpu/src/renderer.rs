@@ -395,6 +395,12 @@ impl SceneRenderer {
         self.camera.mode()
     }
 
+    /// Returns the current DirectX view-projection matrix matching the active viewport aspect ratio.
+    pub fn view_proj_matrix(&self) -> Mat4 {
+        let aspect = self.width as f32 / self.height.max(1) as f32;
+        self.camera.view_proj_matrix(aspect)
+    }
+
     /// Frames the exterior camera around the given world-space bounding box.
     pub fn frame_bounds(&mut self, min: Vec3, max: Vec3) {
         self.camera.frame_bounds(min, max);

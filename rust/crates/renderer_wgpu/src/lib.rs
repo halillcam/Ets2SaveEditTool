@@ -13,8 +13,8 @@ mod renderer;
 mod dx12_shared;
 
 pub use assembly::{
-    AccessoryDefMeta, AssemblyReport, CpuAssetCacheStats, PartMountReport, ScsAssetCache,
-    VehicleAssembler,
+    AccessoryDefMeta, AssemblyReport, CpuAssetCacheStats, PartMountReport, ProjectedSlotPin,
+    ScsAssetCache, VehicleAssembler,
 };
 
 pub use camera::{CameraMode, CameraPreset, OrbitCamera};

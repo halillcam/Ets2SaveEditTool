@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -142349518;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1297416790;
 
 // Section: executor
 
@@ -628,6 +628,37 @@ fn wire__crate__api__catalog__get_catalog_stats_api_impl(
                     })(),
                 )
             }
+        },
+    )
+}
+fn wire__crate__api__viewport__get_projected_slot_pins_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "get_projected_slot_pins",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::viewport::get_projected_slot_pins()?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
         },
     )
 }
@@ -2499,6 +2530,20 @@ impl SseDecode for Vec<crate::api::viewport::ViewportHookupInputDto> {
     }
 }
 
+impl SseDecode for Vec<crate::api::viewport::ViewportSlotPinDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::viewport::ViewportSlotPinDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Option<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3057,6 +3102,32 @@ impl SseDecode for crate::api::viewport::ViewportSceneStatsDto {
     }
 }
 
+impl SseDecode for crate::api::viewport::ViewportSlotPinDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_slotCategory = <String>::sse_decode(deserializer);
+        let mut var_locatorName = <String>::sse_decode(deserializer);
+        let mut var_u = <f32>::sse_decode(deserializer);
+        let mut var_v = <f32>::sse_decode(deserializer);
+        let mut var_depth = <f32>::sse_decode(deserializer);
+        let mut var_inFront = <bool>::sse_decode(deserializer);
+        let mut var_isInterior = <bool>::sse_decode(deserializer);
+        let mut var_mountedCount = <u32>::sse_decode(deserializer);
+        let mut var_isStacked = <bool>::sse_decode(deserializer);
+        return crate::api::viewport::ViewportSlotPinDto {
+            slot_category: var_slotCategory,
+            locator_name: var_locatorName,
+            u: var_u,
+            v: var_v,
+            depth: var_depth,
+            in_front: var_inFront,
+            is_interior: var_isInterior,
+            mounted_count: var_mountedCount,
+            is_stacked: var_isStacked,
+        };
+    }
+}
+
 fn pde_ffi_dispatcher_primary_impl(
     func_id: i32,
     port: flutter_rust_bridge::for_generated::MessagePort,
@@ -3101,37 +3172,37 @@ fn pde_ffi_dispatcher_primary_impl(
         15 => {
             wire__crate__api__catalog__get_catalog_stats_api_impl(port, ptr, rust_vec_len, data_len)
         }
-        17 => wire__crate__api__save__import_snippet_api_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__save__list_backups_api_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__catalog__list_companies_api_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__save__list_profiles_api_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__save__list_save_slots_api_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__catalog__load_hybrid_presets_api_impl(
+        18 => wire__crate__api__save__import_snippet_api_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__save__list_backups_api_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__catalog__list_companies_api_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__save__list_profiles_api_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__save__list_save_slots_api_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__catalog__load_hybrid_presets_api_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        26 => wire__crate__api__save__open_save_api_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__catalog__query_catalog_items_api_impl(
+        27 => wire__crate__api__save__open_save_api_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__catalog__query_catalog_items_api_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        30 => wire__crate__api__save__redo_save_edit_api_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__save__remove_accessory_api_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__save__restore_backup_api_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__save__undo_save_edit_api_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__save__update_accessory_api_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__save__update_paint_job_api_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__catalog__validate_ets2_directory_api_impl(
+        31 => wire__crate__api__save__redo_save_edit_api_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__save__remove_accessory_api_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__save__restore_backup_api_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__save__undo_save_edit_api_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__save__update_accessory_api_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__save__update_paint_job_api_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__catalog__validate_ets2_directory_api_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        47 => wire__crate__api__save__verify_save_integrity_api_impl(
+        48 => wire__crate__api__save__verify_save_integrity_api_impl(
             port,
             ptr,
             rust_vec_len,
@@ -3155,35 +3226,36 @@ fn pde_ffi_dispatcher_sync_impl(
             wire__crate__api__viewport__configure_viewport_assets_impl(ptr, rust_vec_len, data_len)
         }
         10 => wire__crate__api__viewport__dispose_viewport_impl(ptr, rust_vec_len, data_len),
-        16 => {
+        16 => wire__crate__api__viewport__get_projected_slot_pins_impl(ptr, rust_vec_len, data_len),
+        17 => {
             wire__crate__api__viewport__get_viewport_scene_stats_impl(ptr, rust_vec_len, data_len)
         }
-        18 => wire__crate__api__viewport__init_viewport_impl(ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__viewport__load_vehicle_from_save_impl(ptr, rust_vec_len, data_len),
-        25 => {
+        19 => wire__crate__api__viewport__init_viewport_impl(ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__viewport__load_vehicle_from_save_impl(ptr, rust_vec_len, data_len),
+        26 => {
             wire__crate__api__viewport__mount_viewport_accessory_impl(ptr, rust_vec_len, data_len)
         }
-        27 => wire__crate__api__viewport__orbit_camera_impl(ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__viewport__pan_camera_impl(ptr, rust_vec_len, data_len),
-        32 => {
+        28 => wire__crate__api__viewport__orbit_camera_impl(ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__viewport__pan_camera_impl(ptr, rust_vec_len, data_len),
+        33 => {
             wire__crate__api__viewport__remove_viewport_accessory_impl(ptr, rust_vec_len, data_len)
         }
-        33 => {
+        34 => {
             wire__crate__api__viewport__replace_viewport_accessory_impl(ptr, rust_vec_len, data_len)
         }
-        34 => wire__crate__api__viewport__reset_camera_impl(ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__viewport__resize_viewport_impl(ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__viewport__set_camera_mode_impl(ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__viewport__set_camera_preset_impl(ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__viewport__set_show_locators_impl(ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__viewport__tick_viewport_frame_impl(ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__viewport__update_viewport_accessory_tint_impl(
+        35 => wire__crate__api__viewport__reset_camera_impl(ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__viewport__resize_viewport_impl(ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__viewport__set_camera_mode_impl(ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__viewport__set_camera_preset_impl(ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__viewport__set_show_locators_impl(ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__viewport__tick_viewport_frame_impl(ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__viewport__update_viewport_accessory_tint_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        45 => wire__crate__api__viewport__update_viewport_paint_impl(ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__viewport__zoom_camera_impl(ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__viewport__update_viewport_paint_impl(ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__viewport__zoom_camera_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -4126,6 +4198,34 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::viewport::ViewportSceneStatsD
         self
     }
 }
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::viewport::ViewportSlotPinDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.slot_category.into_into_dart().into_dart(),
+            self.locator_name.into_into_dart().into_dart(),
+            self.u.into_into_dart().into_dart(),
+            self.v.into_into_dart().into_dart(),
+            self.depth.into_into_dart().into_dart(),
+            self.in_front.into_into_dart().into_dart(),
+            self.is_interior.into_into_dart().into_dart(),
+            self.mounted_count.into_into_dart().into_dart(),
+            self.is_stacked.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::viewport::ViewportSlotPinDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::viewport::ViewportSlotPinDto>
+    for crate::api::viewport::ViewportSlotPinDto
+{
+    fn into_into_dart(self) -> crate::api::viewport::ViewportSlotPinDto {
+        self
+    }
+}
 
 impl SseEncode for flutter_rust_bridge::for_generated::anyhow::Error {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -4559,6 +4659,16 @@ impl SseEncode for Vec<crate::api::viewport::ViewportHookupInputDto> {
     }
 }
 
+impl SseEncode for Vec<crate::api::viewport::ViewportSlotPinDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::viewport::ViewportSlotPinDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -4941,6 +5051,21 @@ impl SseEncode for crate::api::viewport::ViewportSceneStatsDto {
         <u64>::sse_encode(self.cpu_cache_misses, serializer);
         <u64>::sse_encode(self.cpu_cache_evictions, serializer);
         <u32>::sse_encode(self.hookup_defs_indexed, serializer);
+    }
+}
+
+impl SseEncode for crate::api::viewport::ViewportSlotPinDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.slot_category, serializer);
+        <String>::sse_encode(self.locator_name, serializer);
+        <f32>::sse_encode(self.u, serializer);
+        <f32>::sse_encode(self.v, serializer);
+        <f32>::sse_encode(self.depth, serializer);
+        <bool>::sse_encode(self.in_front, serializer);
+        <bool>::sse_encode(self.is_interior, serializer);
+        <u32>::sse_encode(self.mounted_count, serializer);
+        <bool>::sse_encode(self.is_stacked, serializer);
     }
 }
 

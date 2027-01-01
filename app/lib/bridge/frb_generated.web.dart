@@ -166,6 +166,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ViewportSlotPinDto> dco_decode_list_viewport_slot_pin_dto(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -271,6 +274,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ViewportSceneStatsDto dco_decode_viewport_scene_stats_dto(dynamic raw);
+
+  @protected
+  ViewportSlotPinDto dco_decode_viewport_slot_pin_dto(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -450,6 +456,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ViewportSlotPinDto> sse_decode_list_viewport_slot_pin_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -581,6 +592,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ViewportSceneStatsDto sse_decode_viewport_scene_stats_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ViewportSlotPinDto sse_decode_viewport_slot_pin_dto(
     SseDeserializer deserializer,
   );
 
@@ -828,6 +844,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_viewport_slot_pin_dto(
+    List<ViewportSlotPinDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -995,6 +1017,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_viewport_scene_stats_dto(
     ViewportSceneStatsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_viewport_slot_pin_dto(
+    ViewportSlotPinDto self,
     SseSerializer serializer,
   );
 }
