@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/catalog.dart';
 import 'api/viewport.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -22,7 +23,57 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException dco_decode_AnyhowException(dynamic raw);
 
   @protected
+  RustStreamSink<IndexProgressDto> dco_decode_StreamSink_index_progress_dto_Sse(
+    dynamic raw,
+  );
+
+  @protected
   String dco_decode_String(dynamic raw);
+
+  @protected
+  ArchiveInfoDto dco_decode_archive_info_dto(dynamic raw);
+
+  @protected
+  bool dco_decode_bool(dynamic raw);
+
+  @protected
+  CatalogItemDto dco_decode_box_autoadd_catalog_item_dto(dynamic raw);
+
+  @protected
+  CatalogQueryDto dco_decode_box_autoadd_catalog_query_dto(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_i_32(dynamic raw);
+
+  @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  CacheStatusDto dco_decode_cache_status_dto(dynamic raw);
+
+  @protected
+  CatalogFacetsDto dco_decode_catalog_facets_dto(dynamic raw);
+
+  @protected
+  CatalogItemDto dco_decode_catalog_item_dto(dynamic raw);
+
+  @protected
+  CatalogPageDto dco_decode_catalog_page_dto(dynamic raw);
+
+  @protected
+  CatalogQueryDto dco_decode_catalog_query_dto(dynamic raw);
+
+  @protected
+  CatalogStatsDto dco_decode_catalog_stats_dto(dynamic raw);
+
+  @protected
+  CompanyInfoDto dco_decode_company_info_dto(dynamic raw);
+
+  @protected
+  Ets2InstallationDto dco_decode_ets_2_installation_dto(dynamic raw);
 
   @protected
   double dco_decode_f_32(dynamic raw);
@@ -31,10 +82,55 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_f_64(dynamic raw);
 
   @protected
+  HybridPresetDto dco_decode_hybrid_preset_dto(dynamic raw);
+
+  @protected
+  int dco_decode_i_32(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  IndexProgressDto dco_decode_index_progress_dto(dynamic raw);
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<ArchiveInfoDto> dco_decode_list_archive_info_dto(dynamic raw);
+
+  @protected
+  List<CatalogItemDto> dco_decode_list_catalog_item_dto(dynamic raw);
+
+  @protected
+  List<CompanyInfoDto> dco_decode_list_company_info_dto(dynamic raw);
+
+  @protected
+  List<HybridPresetDto> dco_decode_list_hybrid_preset_dto(dynamic raw);
+
+  @protected
+  List<PresetPartDto> dco_decode_list_preset_part_dto(dynamic raw);
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  CatalogItemDto? dco_decode_opt_box_autoadd_catalog_item_dto(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_i_32(dynamic raw);
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  PresetPartDto dco_decode_preset_part_dto(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -55,7 +151,63 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
+  RustStreamSink<IndexProgressDto> sse_decode_StreamSink_index_progress_dto_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
+
+  @protected
+  ArchiveInfoDto sse_decode_archive_info_dto(SseDeserializer deserializer);
+
+  @protected
+  bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  CatalogItemDto sse_decode_box_autoadd_catalog_item_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CatalogQueryDto sse_decode_box_autoadd_catalog_query_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  int sse_decode_box_autoadd_i_32(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  CacheStatusDto sse_decode_cache_status_dto(SseDeserializer deserializer);
+
+  @protected
+  CatalogFacetsDto sse_decode_catalog_facets_dto(SseDeserializer deserializer);
+
+  @protected
+  CatalogItemDto sse_decode_catalog_item_dto(SseDeserializer deserializer);
+
+  @protected
+  CatalogPageDto sse_decode_catalog_page_dto(SseDeserializer deserializer);
+
+  @protected
+  CatalogQueryDto sse_decode_catalog_query_dto(SseDeserializer deserializer);
+
+  @protected
+  CatalogStatsDto sse_decode_catalog_stats_dto(SseDeserializer deserializer);
+
+  @protected
+  CompanyInfoDto sse_decode_company_info_dto(SseDeserializer deserializer);
+
+  @protected
+  Ets2InstallationDto sse_decode_ets_2_installation_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   double sse_decode_f_32(SseDeserializer deserializer);
@@ -64,10 +216,67 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
+  HybridPresetDto sse_decode_hybrid_preset_dto(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer);
+
+  @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  IndexProgressDto sse_decode_index_progress_dto(SseDeserializer deserializer);
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<ArchiveInfoDto> sse_decode_list_archive_info_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CatalogItemDto> sse_decode_list_catalog_item_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CompanyInfoDto> sse_decode_list_company_info_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<HybridPresetDto> sse_decode_list_hybrid_preset_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PresetPartDto> sse_decode_list_preset_part_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  CatalogItemDto? sse_decode_opt_box_autoadd_catalog_item_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  PresetPartDto sse_decode_preset_part_dto(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -87,19 +296,100 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  int sse_decode_i_32(SseDeserializer deserializer);
-
-  @protected
-  bool sse_decode_bool(SseDeserializer deserializer);
-
-  @protected
   void sse_encode_AnyhowException(
     AnyhowException self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_StreamSink_index_progress_dto_Sse(
+    RustStreamSink<IndexProgressDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_archive_info_dto(
+    ArchiveInfoDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_catalog_item_dto(
+    CatalogItemDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_catalog_query_dto(
+    CatalogQueryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cache_status_dto(
+    CacheStatusDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_catalog_facets_dto(
+    CatalogFacetsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_catalog_item_dto(
+    CatalogItemDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_catalog_page_dto(
+    CatalogPageDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_catalog_query_dto(
+    CatalogQueryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_catalog_stats_dto(
+    CatalogStatsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_company_info_dto(
+    CompanyInfoDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_ets_2_installation_dto(
+    Ets2InstallationDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_f_32(double self, SseSerializer serializer);
@@ -108,13 +398,85 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_hybrid_preset_dto(
+    HybridPresetDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_index_progress_dto(
+    IndexProgressDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_archive_info_dto(
+    List<ArchiveInfoDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_catalog_item_dto(
+    List<CatalogItemDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_company_info_dto(
+    List<CompanyInfoDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_hybrid_preset_dto(
+    List<HybridPresetDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_preset_part_dto(
+    List<PresetPartDto> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_catalog_item_dto(
+    CatalogItemDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_preset_part_dto(PresetPartDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
@@ -133,12 +495,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ViewportMetricsDto self,
     SseSerializer serializer,
   );
-
-  @protected
-  void sse_encode_i_32(int self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_bool(bool self, SseSerializer serializer);
 }
 
 // Section: wire_class

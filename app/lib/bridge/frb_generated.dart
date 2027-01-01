@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/catalog.dart';
 import 'api/viewport.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -64,7 +65,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1094387953;
+  int get rustContentHash => 604477742;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -76,12 +77,50 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  Stream<IndexProgressDto> crateApiCatalogBuildCatalogIndexApi({
+    required String ets2Dir,
+    String? modsDir,
+    String? cachePath,
+    required bool forceRebuild,
+  });
+
+  Future<Ets2InstallationDto> crateApiCatalogDetectEts2InstallationApi();
+
   void crateApiViewportDisposeViewport();
+
+  Future<CacheStatusDto> crateApiCatalogGetCacheStatusApi({
+    required String ets2Dir,
+    String? modsDir,
+    String? cachePath,
+  });
+
+  Future<CatalogFacetsDto> crateApiCatalogGetCatalogFacetsApi({
+    String? cachePath,
+    String? vehicleKind,
+  });
+
+  Future<CatalogItemDto?> crateApiCatalogGetCatalogItemDetailApi({
+    String? cachePath,
+    required String dataPath,
+  });
+
+  Future<CatalogStatsDto> crateApiCatalogGetCatalogStatsApi({
+    String? cachePath,
+  });
 
   PlatformInt64 crateApiViewportInitViewport({
     required PlatformInt64 engineHandle,
     required int width,
     required int height,
+  });
+
+  Future<List<CompanyInfoDto>> crateApiCatalogListCompaniesApi({
+    String? cachePath,
+    String? search,
+  });
+
+  Future<List<HybridPresetDto>> crateApiCatalogLoadHybridPresetsApi({
+    String? presetsDir,
   });
 
   void crateApiViewportOrbitCamera({
@@ -94,6 +133,11 @@ abstract class RustLibApi extends BaseApi {
     required double deltaY,
   });
 
+  Future<CatalogPageDto> crateApiCatalogQueryCatalogItemsApi({
+    String? cachePath,
+    required CatalogQueryDto query,
+  });
+
   void crateApiViewportResetCamera();
 
   void crateApiViewportResizeViewport({
@@ -102,6 +146,11 @@ abstract class RustLibApi extends BaseApi {
   });
 
   ViewportMetricsDto crateApiViewportTickViewportFrame();
+
+  Future<Ets2InstallationDto> crateApiCatalogValidateEts2DirectoryApi({
+    required String path,
+    String? modsDir,
+  });
 
   void crateApiViewportZoomCamera({required double scrollDelta});
 }
@@ -115,12 +164,86 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
+  Stream<IndexProgressDto> crateApiCatalogBuildCatalogIndexApi({
+    required String ets2Dir,
+    String? modsDir,
+    String? cachePath,
+    required bool forceRebuild,
+  }) {
+    final sink = RustStreamSink<IndexProgressDto>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_String(ets2Dir, serializer);
+            sse_encode_opt_String(modsDir, serializer);
+            sse_encode_opt_String(cachePath, serializer);
+            sse_encode_bool(forceRebuild, serializer);
+            sse_encode_StreamSink_index_progress_dto_Sse(sink, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 1,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_catalog_stats_dto,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateApiCatalogBuildCatalogIndexApiConstMeta,
+          argValues: [ets2Dir, modsDir, cachePath, forceRebuild, sink],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiCatalogBuildCatalogIndexApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "build_catalog_index_api",
+        argNames: ["ets2Dir", "modsDir", "cachePath", "forceRebuild", "sink"],
+      );
+
+  @override
+  Future<Ets2InstallationDto> crateApiCatalogDetectEts2InstallationApi() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 2,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ets_2_installation_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiCatalogDetectEts2InstallationApiConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCatalogDetectEts2InstallationApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "detect_ets2_installation_api",
+        argNames: [],
+      );
+
+  @override
   void crateApiViewportDisposeViewport() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -137,6 +260,146 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "dispose_viewport", argNames: []);
 
   @override
+  Future<CacheStatusDto> crateApiCatalogGetCacheStatusApi({
+    required String ets2Dir,
+    String? modsDir,
+    String? cachePath,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(ets2Dir, serializer);
+          sse_encode_opt_String(modsDir, serializer);
+          sse_encode_opt_String(cachePath, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_cache_status_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiCatalogGetCacheStatusApiConstMeta,
+        argValues: [ets2Dir, modsDir, cachePath],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCatalogGetCacheStatusApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "get_cache_status_api",
+        argNames: ["ets2Dir", "modsDir", "cachePath"],
+      );
+
+  @override
+  Future<CatalogFacetsDto> crateApiCatalogGetCatalogFacetsApi({
+    String? cachePath,
+    String? vehicleKind,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(cachePath, serializer);
+          sse_encode_opt_String(vehicleKind, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 5,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_catalog_facets_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiCatalogGetCatalogFacetsApiConstMeta,
+        argValues: [cachePath, vehicleKind],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCatalogGetCatalogFacetsApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "get_catalog_facets_api",
+        argNames: ["cachePath", "vehicleKind"],
+      );
+
+  @override
+  Future<CatalogItemDto?> crateApiCatalogGetCatalogItemDetailApi({
+    String? cachePath,
+    required String dataPath,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(cachePath, serializer);
+          sse_encode_String(dataPath, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 6,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_catalog_item_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiCatalogGetCatalogItemDetailApiConstMeta,
+        argValues: [cachePath, dataPath],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCatalogGetCatalogItemDetailApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "get_catalog_item_detail_api",
+        argNames: ["cachePath", "dataPath"],
+      );
+
+  @override
+  Future<CatalogStatsDto> crateApiCatalogGetCatalogStatsApi({
+    String? cachePath,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(cachePath, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_catalog_stats_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiCatalogGetCatalogStatsApiConstMeta,
+        argValues: [cachePath],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCatalogGetCatalogStatsApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "get_catalog_stats_api",
+        argNames: ["cachePath"],
+      );
+
+  @override
   PlatformInt64 crateApiViewportInitViewport({
     required PlatformInt64 engineHandle,
     required int width,
@@ -149,7 +412,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_i_64(engineHandle, serializer);
           sse_encode_u_32(width, serializer);
           sse_encode_u_32(height, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_i_64,
@@ -169,6 +432,74 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<List<CompanyInfoDto>> crateApiCatalogListCompaniesApi({
+    String? cachePath,
+    String? search,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(cachePath, serializer);
+          sse_encode_opt_String(search, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_company_info_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiCatalogListCompaniesApiConstMeta,
+        argValues: [cachePath, search],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCatalogListCompaniesApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "list_companies_api",
+        argNames: ["cachePath", "search"],
+      );
+
+  @override
+  Future<List<HybridPresetDto>> crateApiCatalogLoadHybridPresetsApi({
+    String? presetsDir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(presetsDir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_hybrid_preset_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiCatalogLoadHybridPresetsApiConstMeta,
+        argValues: [presetsDir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCatalogLoadHybridPresetsApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "load_hybrid_presets_api",
+        argNames: ["presetsDir"],
+      );
+
+  @override
   void crateApiViewportOrbitCamera({
     required double deltaX,
     required double deltaY,
@@ -179,7 +510,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_f_32(deltaX, serializer);
           sse_encode_f_32(deltaY, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -209,7 +540,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_f_32(deltaX, serializer);
           sse_encode_f_32(deltaY, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -228,12 +559,47 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<CatalogPageDto> crateApiCatalogQueryCatalogItemsApi({
+    String? cachePath,
+    required CatalogQueryDto query,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(cachePath, serializer);
+          sse_encode_box_autoadd_catalog_query_dto(query, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_catalog_page_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiCatalogQueryCatalogItemsApiConstMeta,
+        argValues: [cachePath, query],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCatalogQueryCatalogItemsApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "query_catalog_items_api",
+        argNames: ["cachePath", "query"],
+      );
+
+  @override
   void crateApiViewportResetCamera() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -260,7 +626,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(width, serializer);
           sse_encode_u_32(height, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -285,7 +651,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_viewport_metrics_dto,
@@ -302,13 +668,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "tick_viewport_frame", argNames: []);
 
   @override
+  Future<Ets2InstallationDto> crateApiCatalogValidateEts2DirectoryApi({
+    required String path,
+    String? modsDir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_opt_String(modsDir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 17,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ets_2_installation_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiCatalogValidateEts2DirectoryApiConstMeta,
+        argValues: [path, modsDir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCatalogValidateEts2DirectoryApiConstMeta =>
+      const TaskConstMeta(
+        debugName: "validate_ets2_directory_api",
+        argNames: ["path", "modsDir"],
+      );
+
+  @override
   void crateApiViewportZoomCamera({required double scrollDelta}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_f_32(scrollDelta, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -331,9 +732,229 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RustStreamSink<IndexProgressDto> dco_decode_StreamSink_index_progress_dto_Sse(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as String;
+  }
+
+  @protected
+  ArchiveInfoDto dco_decode_archive_info_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return ArchiveInfoDto(
+      name: dco_decode_String(arr[0]),
+      path: dco_decode_String(arr[1]),
+      size: dco_decode_u_64(arr[2]),
+      mtimeUnixSecs: dco_decode_u_64(arr[3]),
+      isDlc: dco_decode_bool(arr[4]),
+      isMod: dco_decode_bool(arr[5]),
+    );
+  }
+
+  @protected
+  bool dco_decode_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as bool;
+  }
+
+  @protected
+  CatalogItemDto dco_decode_box_autoadd_catalog_item_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_catalog_item_dto(raw);
+  }
+
+  @protected
+  CatalogQueryDto dco_decode_box_autoadd_catalog_query_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_catalog_query_dto(raw);
+  }
+
+  @protected
+  int dco_decode_box_autoadd_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_i_64(raw);
+  }
+
+  @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_u_64(raw);
+  }
+
+  @protected
+  CacheStatusDto dco_decode_cache_status_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return CacheStatusDto(
+      exists: dco_decode_bool(arr[0]),
+      isValid: dco_decode_bool(arr[1]),
+      dbPath: dco_decode_String(arr[2]),
+      dbSizeBytes: dco_decode_u_64(arr[3]),
+      indexedAtUnix: dco_decode_opt_box_autoadd_u_64(arr[4]),
+      totalItems: dco_decode_u_32(arr[5]),
+      reason: dco_decode_String(arr[6]),
+    );
+  }
+
+  @protected
+  CatalogFacetsDto dco_decode_catalog_facets_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return CatalogFacetsDto(
+      vehicleKinds: dco_decode_list_String(arr[0]),
+      brands: dco_decode_list_String(arr[1]),
+      categories: dco_decode_list_String(arr[2]),
+      slots: dco_decode_list_String(arr[3]),
+      dlcNames: dco_decode_list_String(arr[4]),
+      companyIds: dco_decode_list_String(arr[5]),
+    );
+  }
+
+  @protected
+  CatalogItemDto dco_decode_catalog_item_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 21)
+      throw Exception('unexpected arr length: expect 21 but see ${arr.length}');
+    return CatalogItemDto(
+      id: dco_decode_i_64(arr[0]),
+      vehicleKind: dco_decode_String(arr[1]),
+      brand: dco_decode_String(arr[2]),
+      category: dco_decode_String(arr[3]),
+      slot: dco_decode_String(arr[4]),
+      unitType: dco_decode_String(arr[5]),
+      unitName: dco_decode_String(arr[6]),
+      dataPath: dco_decode_String(arr[7]),
+      name: dco_decode_String(arr[8]),
+      price: dco_decode_opt_box_autoadd_i_64(arr[9]),
+      unlock: dco_decode_opt_box_autoadd_i_32(arr[10]),
+      icon: dco_decode_opt_String(arr[11]),
+      exteriorModel: dco_decode_opt_String(arr[12]),
+      sourceArchive: dco_decode_String(arr[13]),
+      dlcName: dco_decode_opt_String(arr[14]),
+      isCompanyPaint: dco_decode_bool(arr[15]),
+      companyId: dco_decode_opt_String(arr[16]),
+      suitableFor: dco_decode_list_String(arr[17]),
+      conflictWith: dco_decode_list_String(arr[18]),
+      defaults: dco_decode_list_String(arr[19]),
+      paintJson: dco_decode_opt_String(arr[20]),
+    );
+  }
+
+  @protected
+  CatalogPageDto dco_decode_catalog_page_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return CatalogPageDto(
+      items: dco_decode_list_catalog_item_dto(arr[0]),
+      totalCount: dco_decode_u_32(arr[1]),
+      limit: dco_decode_u_32(arr[2]),
+      offset: dco_decode_u_32(arr[3]),
+    );
+  }
+
+  @protected
+  CatalogQueryDto dco_decode_catalog_query_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    return CatalogQueryDto(
+      search: dco_decode_opt_String(arr[0]),
+      vehicleKind: dco_decode_opt_String(arr[1]),
+      brand: dco_decode_opt_String(arr[2]),
+      category: dco_decode_opt_String(arr[3]),
+      slot: dco_decode_opt_String(arr[4]),
+      sourceArchive: dco_decode_opt_String(arr[5]),
+      dlcName: dco_decode_opt_String(arr[6]),
+      companyId: dco_decode_opt_String(arr[7]),
+      suitableFor: dco_decode_opt_String(arr[8]),
+      companyPaintOnly: dco_decode_bool(arr[9]),
+      paintJobsOnly: dco_decode_bool(arr[10]),
+      limit: dco_decode_u_32(arr[11]),
+      offset: dco_decode_u_32(arr[12]),
+    );
+  }
+
+  @protected
+  CatalogStatsDto dco_decode_catalog_stats_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 17)
+      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
+    return CatalogStatsDto(
+      dbPath: dco_decode_String(arr[0]),
+      dbSizeBytes: dco_decode_u_64(arr[1]),
+      ets2Dir: dco_decode_String(arr[2]),
+      modsDir: dco_decode_opt_String(arr[3]),
+      indexedAtUnix: dco_decode_u_64(arr[4]),
+      totalItems: dco_decode_u_32(arr[5]),
+      truckBrands: dco_decode_u_32(arr[6]),
+      trailerBrands: dco_decode_u_32(arr[7]),
+      truckParts: dco_decode_u_32(arr[8]),
+      trailerParts: dco_decode_u_32(arr[9]),
+      wheelParts: dco_decode_u_32(arr[10]),
+      paintJobs: dco_decode_u_32(arr[11]),
+      companyPaintJobs: dco_decode_u_32(arr[12]),
+      companies: dco_decode_u_32(arr[13]),
+      archivesIndexed: dco_decode_u_32(arr[14]),
+      dlcCount: dco_decode_u_32(arr[15]),
+      modCount: dco_decode_u_32(arr[16]),
+    );
+  }
+
+  @protected
+  CompanyInfoDto dco_decode_company_info_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return CompanyInfoDto(
+      companyId: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      sortName: dco_decode_opt_String(arr[2]),
+      trailerLook: dco_decode_opt_String(arr[3]),
+      sourceArchive: dco_decode_String(arr[4]),
+    );
+  }
+
+  @protected
+  Ets2InstallationDto dco_decode_ets_2_installation_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return Ets2InstallationDto(
+      installDir: dco_decode_String(arr[0]),
+      modsDir: dco_decode_opt_String(arr[1]),
+      detectedVia: dco_decode_String(arr[2]),
+      isValid: dco_decode_bool(arr[3]),
+      dlcCount: dco_decode_u_32(arr[4]),
+      modCount: dco_decode_u_32(arr[5]),
+      archives: dco_decode_list_archive_info_dto(arr[6]),
+    );
   }
 
   @protected
@@ -349,15 +970,137 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  HybridPresetDto dco_decode_hybrid_preset_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    return HybridPresetDto(
+      id: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      description: dco_decode_String(arr[2]),
+      category: dco_decode_String(arr[3]),
+      vehicleKind: dco_decode_String(arr[4]),
+      targetBrand: dco_decode_String(arr[5]),
+      targetCabin: dco_decode_opt_String(arr[6]),
+      truckersmpCompatible: dco_decode_bool(arr[7]),
+      tags: dco_decode_list_String(arr[8]),
+      parts: dco_decode_list_preset_part_dto(arr[9]),
+      paintDataPath: dco_decode_opt_String(arr[10]),
+    );
+  }
+
+  @protected
+  int dco_decode_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
   PlatformInt64 dco_decode_i_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dcoDecodeI64(raw);
   }
 
   @protected
+  IndexProgressDto dco_decode_index_progress_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return IndexProgressDto(
+      stage: dco_decode_String(arr[0]),
+      currentArchive: dco_decode_String(arr[1]),
+      archivesDone: dco_decode_u_32(arr[2]),
+      archivesTotal: dco_decode_u_32(arr[3]),
+      itemsIndexed: dco_decode_u_32(arr[4]),
+    );
+  }
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_String).toList();
+  }
+
+  @protected
+  List<ArchiveInfoDto> dco_decode_list_archive_info_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_archive_info_dto).toList();
+  }
+
+  @protected
+  List<CatalogItemDto> dco_decode_list_catalog_item_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_catalog_item_dto).toList();
+  }
+
+  @protected
+  List<CompanyInfoDto> dco_decode_list_company_info_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_company_info_dto).toList();
+  }
+
+  @protected
+  List<HybridPresetDto> dco_decode_list_hybrid_preset_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_hybrid_preset_dto).toList();
+  }
+
+  @protected
+  List<PresetPartDto> dco_decode_list_preset_part_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_preset_part_dto).toList();
+  }
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  CatalogItemDto? dco_decode_opt_box_autoadd_catalog_item_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_catalog_item_dto(raw);
+  }
+
+  @protected
+  int? dco_decode_opt_box_autoadd_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_i_32(raw);
+  }
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_i_64(raw);
+  }
+
+  @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_64(raw);
+  }
+
+  @protected
+  PresetPartDto dco_decode_preset_part_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return PresetPartDto(
+      slot: dco_decode_String(arr[0]),
+      dataPath: dco_decode_String(arr[1]),
+      sourceBrand: dco_decode_opt_String(arr[2]),
+      note: dco_decode_opt_String(arr[3]),
+    );
   }
 
   @protected
@@ -409,10 +1152,295 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RustStreamSink<IndexProgressDto> sse_decode_StreamSink_index_progress_dto_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_list_prim_u_8_strict(deserializer);
     return utf8.decoder.convert(inner);
+  }
+
+  @protected
+  ArchiveInfoDto sse_decode_archive_info_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_path = sse_decode_String(deserializer);
+    var var_size = sse_decode_u_64(deserializer);
+    var var_mtimeUnixSecs = sse_decode_u_64(deserializer);
+    var var_isDlc = sse_decode_bool(deserializer);
+    var var_isMod = sse_decode_bool(deserializer);
+    return ArchiveInfoDto(
+      name: var_name,
+      path: var_path,
+      size: var_size,
+      mtimeUnixSecs: var_mtimeUnixSecs,
+      isDlc: var_isDlc,
+      isMod: var_isMod,
+    );
+  }
+
+  @protected
+  bool sse_decode_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  CatalogItemDto sse_decode_box_autoadd_catalog_item_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_catalog_item_dto(deserializer));
+  }
+
+  @protected
+  CatalogQueryDto sse_decode_box_autoadd_catalog_query_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_catalog_query_dto(deserializer));
+  }
+
+  @protected
+  int sse_decode_box_autoadd_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_i_32(deserializer));
+  }
+
+  @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_i_64(deserializer));
+  }
+
+  @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_64(deserializer));
+  }
+
+  @protected
+  CacheStatusDto sse_decode_cache_status_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_exists = sse_decode_bool(deserializer);
+    var var_isValid = sse_decode_bool(deserializer);
+    var var_dbPath = sse_decode_String(deserializer);
+    var var_dbSizeBytes = sse_decode_u_64(deserializer);
+    var var_indexedAtUnix = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_totalItems = sse_decode_u_32(deserializer);
+    var var_reason = sse_decode_String(deserializer);
+    return CacheStatusDto(
+      exists: var_exists,
+      isValid: var_isValid,
+      dbPath: var_dbPath,
+      dbSizeBytes: var_dbSizeBytes,
+      indexedAtUnix: var_indexedAtUnix,
+      totalItems: var_totalItems,
+      reason: var_reason,
+    );
+  }
+
+  @protected
+  CatalogFacetsDto sse_decode_catalog_facets_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_vehicleKinds = sse_decode_list_String(deserializer);
+    var var_brands = sse_decode_list_String(deserializer);
+    var var_categories = sse_decode_list_String(deserializer);
+    var var_slots = sse_decode_list_String(deserializer);
+    var var_dlcNames = sse_decode_list_String(deserializer);
+    var var_companyIds = sse_decode_list_String(deserializer);
+    return CatalogFacetsDto(
+      vehicleKinds: var_vehicleKinds,
+      brands: var_brands,
+      categories: var_categories,
+      slots: var_slots,
+      dlcNames: var_dlcNames,
+      companyIds: var_companyIds,
+    );
+  }
+
+  @protected
+  CatalogItemDto sse_decode_catalog_item_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_i_64(deserializer);
+    var var_vehicleKind = sse_decode_String(deserializer);
+    var var_brand = sse_decode_String(deserializer);
+    var var_category = sse_decode_String(deserializer);
+    var var_slot = sse_decode_String(deserializer);
+    var var_unitType = sse_decode_String(deserializer);
+    var var_unitName = sse_decode_String(deserializer);
+    var var_dataPath = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_price = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_unlock = sse_decode_opt_box_autoadd_i_32(deserializer);
+    var var_icon = sse_decode_opt_String(deserializer);
+    var var_exteriorModel = sse_decode_opt_String(deserializer);
+    var var_sourceArchive = sse_decode_String(deserializer);
+    var var_dlcName = sse_decode_opt_String(deserializer);
+    var var_isCompanyPaint = sse_decode_bool(deserializer);
+    var var_companyId = sse_decode_opt_String(deserializer);
+    var var_suitableFor = sse_decode_list_String(deserializer);
+    var var_conflictWith = sse_decode_list_String(deserializer);
+    var var_defaults = sse_decode_list_String(deserializer);
+    var var_paintJson = sse_decode_opt_String(deserializer);
+    return CatalogItemDto(
+      id: var_id,
+      vehicleKind: var_vehicleKind,
+      brand: var_brand,
+      category: var_category,
+      slot: var_slot,
+      unitType: var_unitType,
+      unitName: var_unitName,
+      dataPath: var_dataPath,
+      name: var_name,
+      price: var_price,
+      unlock: var_unlock,
+      icon: var_icon,
+      exteriorModel: var_exteriorModel,
+      sourceArchive: var_sourceArchive,
+      dlcName: var_dlcName,
+      isCompanyPaint: var_isCompanyPaint,
+      companyId: var_companyId,
+      suitableFor: var_suitableFor,
+      conflictWith: var_conflictWith,
+      defaults: var_defaults,
+      paintJson: var_paintJson,
+    );
+  }
+
+  @protected
+  CatalogPageDto sse_decode_catalog_page_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_items = sse_decode_list_catalog_item_dto(deserializer);
+    var var_totalCount = sse_decode_u_32(deserializer);
+    var var_limit = sse_decode_u_32(deserializer);
+    var var_offset = sse_decode_u_32(deserializer);
+    return CatalogPageDto(
+      items: var_items,
+      totalCount: var_totalCount,
+      limit: var_limit,
+      offset: var_offset,
+    );
+  }
+
+  @protected
+  CatalogQueryDto sse_decode_catalog_query_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_search = sse_decode_opt_String(deserializer);
+    var var_vehicleKind = sse_decode_opt_String(deserializer);
+    var var_brand = sse_decode_opt_String(deserializer);
+    var var_category = sse_decode_opt_String(deserializer);
+    var var_slot = sse_decode_opt_String(deserializer);
+    var var_sourceArchive = sse_decode_opt_String(deserializer);
+    var var_dlcName = sse_decode_opt_String(deserializer);
+    var var_companyId = sse_decode_opt_String(deserializer);
+    var var_suitableFor = sse_decode_opt_String(deserializer);
+    var var_companyPaintOnly = sse_decode_bool(deserializer);
+    var var_paintJobsOnly = sse_decode_bool(deserializer);
+    var var_limit = sse_decode_u_32(deserializer);
+    var var_offset = sse_decode_u_32(deserializer);
+    return CatalogQueryDto(
+      search: var_search,
+      vehicleKind: var_vehicleKind,
+      brand: var_brand,
+      category: var_category,
+      slot: var_slot,
+      sourceArchive: var_sourceArchive,
+      dlcName: var_dlcName,
+      companyId: var_companyId,
+      suitableFor: var_suitableFor,
+      companyPaintOnly: var_companyPaintOnly,
+      paintJobsOnly: var_paintJobsOnly,
+      limit: var_limit,
+      offset: var_offset,
+    );
+  }
+
+  @protected
+  CatalogStatsDto sse_decode_catalog_stats_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_dbPath = sse_decode_String(deserializer);
+    var var_dbSizeBytes = sse_decode_u_64(deserializer);
+    var var_ets2Dir = sse_decode_String(deserializer);
+    var var_modsDir = sse_decode_opt_String(deserializer);
+    var var_indexedAtUnix = sse_decode_u_64(deserializer);
+    var var_totalItems = sse_decode_u_32(deserializer);
+    var var_truckBrands = sse_decode_u_32(deserializer);
+    var var_trailerBrands = sse_decode_u_32(deserializer);
+    var var_truckParts = sse_decode_u_32(deserializer);
+    var var_trailerParts = sse_decode_u_32(deserializer);
+    var var_wheelParts = sse_decode_u_32(deserializer);
+    var var_paintJobs = sse_decode_u_32(deserializer);
+    var var_companyPaintJobs = sse_decode_u_32(deserializer);
+    var var_companies = sse_decode_u_32(deserializer);
+    var var_archivesIndexed = sse_decode_u_32(deserializer);
+    var var_dlcCount = sse_decode_u_32(deserializer);
+    var var_modCount = sse_decode_u_32(deserializer);
+    return CatalogStatsDto(
+      dbPath: var_dbPath,
+      dbSizeBytes: var_dbSizeBytes,
+      ets2Dir: var_ets2Dir,
+      modsDir: var_modsDir,
+      indexedAtUnix: var_indexedAtUnix,
+      totalItems: var_totalItems,
+      truckBrands: var_truckBrands,
+      trailerBrands: var_trailerBrands,
+      truckParts: var_truckParts,
+      trailerParts: var_trailerParts,
+      wheelParts: var_wheelParts,
+      paintJobs: var_paintJobs,
+      companyPaintJobs: var_companyPaintJobs,
+      companies: var_companies,
+      archivesIndexed: var_archivesIndexed,
+      dlcCount: var_dlcCount,
+      modCount: var_modCount,
+    );
+  }
+
+  @protected
+  CompanyInfoDto sse_decode_company_info_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_companyId = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_sortName = sse_decode_opt_String(deserializer);
+    var var_trailerLook = sse_decode_opt_String(deserializer);
+    var var_sourceArchive = sse_decode_String(deserializer);
+    return CompanyInfoDto(
+      companyId: var_companyId,
+      name: var_name,
+      sortName: var_sortName,
+      trailerLook: var_trailerLook,
+      sourceArchive: var_sourceArchive,
+    );
+  }
+
+  @protected
+  Ets2InstallationDto sse_decode_ets_2_installation_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_installDir = sse_decode_String(deserializer);
+    var var_modsDir = sse_decode_opt_String(deserializer);
+    var var_detectedVia = sse_decode_String(deserializer);
+    var var_isValid = sse_decode_bool(deserializer);
+    var var_dlcCount = sse_decode_u_32(deserializer);
+    var var_modCount = sse_decode_u_32(deserializer);
+    var var_archives = sse_decode_list_archive_info_dto(deserializer);
+    return Ets2InstallationDto(
+      installDir: var_installDir,
+      modsDir: var_modsDir,
+      detectedVia: var_detectedVia,
+      isValid: var_isValid,
+      dlcCount: var_dlcCount,
+      modCount: var_modCount,
+      archives: var_archives,
+    );
   }
 
   @protected
@@ -428,9 +1456,143 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  HybridPresetDto sse_decode_hybrid_preset_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_description = sse_decode_String(deserializer);
+    var var_category = sse_decode_String(deserializer);
+    var var_vehicleKind = sse_decode_String(deserializer);
+    var var_targetBrand = sse_decode_String(deserializer);
+    var var_targetCabin = sse_decode_opt_String(deserializer);
+    var var_truckersmpCompatible = sse_decode_bool(deserializer);
+    var var_tags = sse_decode_list_String(deserializer);
+    var var_parts = sse_decode_list_preset_part_dto(deserializer);
+    var var_paintDataPath = sse_decode_opt_String(deserializer);
+    return HybridPresetDto(
+      id: var_id,
+      name: var_name,
+      description: var_description,
+      category: var_category,
+      vehicleKind: var_vehicleKind,
+      targetBrand: var_targetBrand,
+      targetCabin: var_targetCabin,
+      truckersmpCompatible: var_truckersmpCompatible,
+      tags: var_tags,
+      parts: var_parts,
+      paintDataPath: var_paintDataPath,
+    );
+  }
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getInt32();
+  }
+
+  @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getPlatformInt64();
+  }
+
+  @protected
+  IndexProgressDto sse_decode_index_progress_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_stage = sse_decode_String(deserializer);
+    var var_currentArchive = sse_decode_String(deserializer);
+    var var_archivesDone = sse_decode_u_32(deserializer);
+    var var_archivesTotal = sse_decode_u_32(deserializer);
+    var var_itemsIndexed = sse_decode_u_32(deserializer);
+    return IndexProgressDto(
+      stage: var_stage,
+      currentArchive: var_currentArchive,
+      archivesDone: var_archivesDone,
+      archivesTotal: var_archivesTotal,
+      itemsIndexed: var_itemsIndexed,
+    );
+  }
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <String>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_String(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<ArchiveInfoDto> sse_decode_list_archive_info_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <ArchiveInfoDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_archive_info_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<CatalogItemDto> sse_decode_list_catalog_item_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CatalogItemDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_catalog_item_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<CompanyInfoDto> sse_decode_list_company_info_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CompanyInfoDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_company_info_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<HybridPresetDto> sse_decode_list_hybrid_preset_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <HybridPresetDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_hybrid_preset_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<PresetPartDto> sse_decode_list_preset_part_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <PresetPartDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_preset_part_dto(deserializer));
+    }
+    return ans_;
   }
 
   @protected
@@ -438,6 +1600,78 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  CatalogItemDto? sse_decode_opt_box_autoadd_catalog_item_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_catalog_item_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_i_32(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_i_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  PresetPartDto sse_decode_preset_part_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_slot = sse_decode_String(deserializer);
+    var var_dataPath = sse_decode_String(deserializer);
+    var var_sourceBrand = sse_decode_opt_String(deserializer);
+    var var_note = sse_decode_opt_String(deserializer);
+    return PresetPartDto(
+      slot: var_slot,
+      dataPath: var_dataPath,
+      sourceBrand: var_sourceBrand,
+      note: var_note,
+    );
   }
 
   @protected
@@ -487,18 +1721,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int sse_decode_i_32(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getInt32();
-  }
-
-  @protected
-  bool sse_decode_bool(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getUint8() != 0;
-  }
-
-  @protected
   void sse_encode_AnyhowException(
     AnyhowException self,
     SseSerializer serializer,
@@ -508,9 +1730,229 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_StreamSink_index_progress_dto_Sse(
+    RustStreamSink<IndexProgressDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_index_progress_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(utf8.encoder.convert(self), serializer);
+  }
+
+  @protected
+  void sse_encode_archive_info_dto(
+    ArchiveInfoDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.path, serializer);
+    sse_encode_u_64(self.size, serializer);
+    sse_encode_u_64(self.mtimeUnixSecs, serializer);
+    sse_encode_bool(self.isDlc, serializer);
+    sse_encode_bool(self.isMod, serializer);
+  }
+
+  @protected
+  void sse_encode_bool(bool self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_catalog_item_dto(
+    CatalogItemDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_catalog_item_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_catalog_query_dto(
+    CatalogQueryDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_catalog_query_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_cache_status_dto(
+    CacheStatusDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.exists, serializer);
+    sse_encode_bool(self.isValid, serializer);
+    sse_encode_String(self.dbPath, serializer);
+    sse_encode_u_64(self.dbSizeBytes, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.indexedAtUnix, serializer);
+    sse_encode_u_32(self.totalItems, serializer);
+    sse_encode_String(self.reason, serializer);
+  }
+
+  @protected
+  void sse_encode_catalog_facets_dto(
+    CatalogFacetsDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_String(self.vehicleKinds, serializer);
+    sse_encode_list_String(self.brands, serializer);
+    sse_encode_list_String(self.categories, serializer);
+    sse_encode_list_String(self.slots, serializer);
+    sse_encode_list_String(self.dlcNames, serializer);
+    sse_encode_list_String(self.companyIds, serializer);
+  }
+
+  @protected
+  void sse_encode_catalog_item_dto(
+    CatalogItemDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.id, serializer);
+    sse_encode_String(self.vehicleKind, serializer);
+    sse_encode_String(self.brand, serializer);
+    sse_encode_String(self.category, serializer);
+    sse_encode_String(self.slot, serializer);
+    sse_encode_String(self.unitType, serializer);
+    sse_encode_String(self.unitName, serializer);
+    sse_encode_String(self.dataPath, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.price, serializer);
+    sse_encode_opt_box_autoadd_i_32(self.unlock, serializer);
+    sse_encode_opt_String(self.icon, serializer);
+    sse_encode_opt_String(self.exteriorModel, serializer);
+    sse_encode_String(self.sourceArchive, serializer);
+    sse_encode_opt_String(self.dlcName, serializer);
+    sse_encode_bool(self.isCompanyPaint, serializer);
+    sse_encode_opt_String(self.companyId, serializer);
+    sse_encode_list_String(self.suitableFor, serializer);
+    sse_encode_list_String(self.conflictWith, serializer);
+    sse_encode_list_String(self.defaults, serializer);
+    sse_encode_opt_String(self.paintJson, serializer);
+  }
+
+  @protected
+  void sse_encode_catalog_page_dto(
+    CatalogPageDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_catalog_item_dto(self.items, serializer);
+    sse_encode_u_32(self.totalCount, serializer);
+    sse_encode_u_32(self.limit, serializer);
+    sse_encode_u_32(self.offset, serializer);
+  }
+
+  @protected
+  void sse_encode_catalog_query_dto(
+    CatalogQueryDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.search, serializer);
+    sse_encode_opt_String(self.vehicleKind, serializer);
+    sse_encode_opt_String(self.brand, serializer);
+    sse_encode_opt_String(self.category, serializer);
+    sse_encode_opt_String(self.slot, serializer);
+    sse_encode_opt_String(self.sourceArchive, serializer);
+    sse_encode_opt_String(self.dlcName, serializer);
+    sse_encode_opt_String(self.companyId, serializer);
+    sse_encode_opt_String(self.suitableFor, serializer);
+    sse_encode_bool(self.companyPaintOnly, serializer);
+    sse_encode_bool(self.paintJobsOnly, serializer);
+    sse_encode_u_32(self.limit, serializer);
+    sse_encode_u_32(self.offset, serializer);
+  }
+
+  @protected
+  void sse_encode_catalog_stats_dto(
+    CatalogStatsDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.dbPath, serializer);
+    sse_encode_u_64(self.dbSizeBytes, serializer);
+    sse_encode_String(self.ets2Dir, serializer);
+    sse_encode_opt_String(self.modsDir, serializer);
+    sse_encode_u_64(self.indexedAtUnix, serializer);
+    sse_encode_u_32(self.totalItems, serializer);
+    sse_encode_u_32(self.truckBrands, serializer);
+    sse_encode_u_32(self.trailerBrands, serializer);
+    sse_encode_u_32(self.truckParts, serializer);
+    sse_encode_u_32(self.trailerParts, serializer);
+    sse_encode_u_32(self.wheelParts, serializer);
+    sse_encode_u_32(self.paintJobs, serializer);
+    sse_encode_u_32(self.companyPaintJobs, serializer);
+    sse_encode_u_32(self.companies, serializer);
+    sse_encode_u_32(self.archivesIndexed, serializer);
+    sse_encode_u_32(self.dlcCount, serializer);
+    sse_encode_u_32(self.modCount, serializer);
+  }
+
+  @protected
+  void sse_encode_company_info_dto(
+    CompanyInfoDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.companyId, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_opt_String(self.sortName, serializer);
+    sse_encode_opt_String(self.trailerLook, serializer);
+    sse_encode_String(self.sourceArchive, serializer);
+  }
+
+  @protected
+  void sse_encode_ets_2_installation_dto(
+    Ets2InstallationDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.installDir, serializer);
+    sse_encode_opt_String(self.modsDir, serializer);
+    sse_encode_String(self.detectedVia, serializer);
+    sse_encode_bool(self.isValid, serializer);
+    sse_encode_u_32(self.dlcCount, serializer);
+    sse_encode_u_32(self.modCount, serializer);
+    sse_encode_list_archive_info_dto(self.archives, serializer);
   }
 
   @protected
@@ -526,9 +1968,116 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_hybrid_preset_dto(
+    HybridPresetDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.description, serializer);
+    sse_encode_String(self.category, serializer);
+    sse_encode_String(self.vehicleKind, serializer);
+    sse_encode_String(self.targetBrand, serializer);
+    sse_encode_opt_String(self.targetCabin, serializer);
+    sse_encode_bool(self.truckersmpCompatible, serializer);
+    sse_encode_list_String(self.tags, serializer);
+    sse_encode_list_preset_part_dto(self.parts, serializer);
+    sse_encode_opt_String(self.paintDataPath, serializer);
+  }
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putInt32(self);
+  }
+
+  @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putPlatformInt64(self);
+  }
+
+  @protected
+  void sse_encode_index_progress_dto(
+    IndexProgressDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.stage, serializer);
+    sse_encode_String(self.currentArchive, serializer);
+    sse_encode_u_32(self.archivesDone, serializer);
+    sse_encode_u_32(self.archivesTotal, serializer);
+    sse_encode_u_32(self.itemsIndexed, serializer);
+  }
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_String(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_archive_info_dto(
+    List<ArchiveInfoDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_archive_info_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_catalog_item_dto(
+    List<CatalogItemDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_catalog_item_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_company_info_dto(
+    List<CompanyInfoDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_company_info_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_hybrid_preset_dto(
+    List<HybridPresetDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_hybrid_preset_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_preset_part_dto(
+    List<PresetPartDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_preset_part_dto(item, serializer);
+    }
   }
 
   @protected
@@ -539,6 +2088,74 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_catalog_item_dto(
+    CatalogItemDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_catalog_item_dto(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_i_32(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_i_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_preset_part_dto(
+    PresetPartDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.slot, serializer);
+    sse_encode_String(self.dataPath, serializer);
+    sse_encode_opt_String(self.sourceBrand, serializer);
+    sse_encode_opt_String(self.note, serializer);
   }
 
   @protected
@@ -577,17 +2194,5 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.height, serializer);
     sse_encode_String(self.backendName, serializer);
     sse_encode_String(self.adapterName, serializer);
-  }
-
-  @protected
-  void sse_encode_i_32(int self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putInt32(self);
-  }
-
-  @protected
-  void sse_encode_bool(bool self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putUint8(self ? 1 : 0);
   }
 }

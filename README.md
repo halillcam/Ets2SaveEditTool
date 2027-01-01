@@ -2,7 +2,7 @@
 
 Open-source 3D save editor for **Euro Truck Simulator 2** built with **Flutter (Windows Desktop)** and **Rust (`wgpu` / DirectX 12)**.
 
-> **Status:** Phase 0 — Project skeleton, open-source foundation, and zero-copy `wgpu` → Flutter `Texture` 3D viewport proof of concept.
+> **Status:** Phase 1 — Local ETS2 discovery, native HashFS v1/v2 + ZIP archive reader, SQLite catalog indexer, and Flutter Cubit data layer (built on Phase 0 zero-copy `wgpu` → Flutter `Texture` 3D viewport PoC).
 
 ## Goals
 

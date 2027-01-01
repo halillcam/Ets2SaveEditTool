@@ -13,6 +13,7 @@ flutter_rust_bridge.workspace = true
 irondash_engine_context.workspace = true
 irondash_texture.workspace = true
 renderer_wgpu = { path = "../renderer_wgpu" }
+scs_archive = { path = "../scs_archive" }
 thiserror.workspace = true
 
 [lints.rust]

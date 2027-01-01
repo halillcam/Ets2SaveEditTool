@@ -5,4 +5,16 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+flate2.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sii_codec = { path = "../sii_codec" }
 thiserror.workspace = true
+zip.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,249 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../data/catalog_models.dart';
+import '../data/catalog_repository.dart';
+import 'catalog_state.dart';
+
+/// Coordinates paged SQLite catalog queries, facets, company paints, and hybrid presets.
+class CatalogCubit extends Cubit<CatalogState> {
+  CatalogCubit({
+    required this._repository,
+    this._cachePath,
+    this._presetsDir,
+  }) : super(const CatalogState());
+
+  final CatalogRepository _repository;
+  final String? _cachePath;
+  final String? _presetsDir;
+
+  /// Loads initial facets, companies, presets, and the first catalog page.
+  Future<void> initialize() async {
+    emit(state.copyWith(status: CatalogStatus.loading, clearError: true));
+    try {
+      final facets = await _repository.fetchFacets(
+        cachePath: _cachePath,
+        vehicleKind: state.query.vehicleKind,
+      );
+      final companies = await _repository.listCompanies(cachePath: _cachePath);
+      final presets = await _repository.loadPresets(presetsDir: _presetsDir);
+      final page = await _repository.queryItems(
+        cachePath: _cachePath,
+        query: state.query.copyWith(offset: 0),
+      );
+      if (isClosed) {
+        return;
+      }
+      emit(
+        state.copyWith(
+          status: CatalogStatus.ready,
+          facets: facets,
+          companies: companies,
+          presets: presets,
+          items: page.items,
+          totalCount: page.totalCount,
+          query: state.query.copyWith(offset: 0),
+        ),
+      );
+    } catch (error) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            status: CatalogStatus.error,
+            errorMessage: error.toString(),
+          ),
+        );
+      }
+    }
+  }
+
+  /// Replaces the active filter query and reloads from offset `0`.
+  Future<void> applyQuery(CatalogQuery nextQuery) async {
+    final resetQuery = nextQuery.copyWith(offset: 0);
+    final refreshFacets = resetQuery.vehicleKind != state.query.vehicleKind;
+
+    emit(
+      state.copyWith(
+        status: CatalogStatus.loading,
+        query: resetQuery,
+        clearError: true,
+      ),
+    );
+    try {
+      final facets = refreshFacets
+          ? await _repository.fetchFacets(
+              cachePath: _cachePath,
+              vehicleKind: resetQuery.vehicleKind,
+            )
+          : state.facets;
+      final page = await _repository.queryItems(
+        cachePath: _cachePath,
+        query: resetQuery,
+      );
+      if (isClosed) {
+        return;
+      }
+      emit(
+        state.copyWith(
+          status: CatalogStatus.ready,
+          facets: facets,
+          items: page.items,
+          totalCount: page.totalCount,
+          query: resetQuery,
+        ),
+      );
+    } catch (error) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            status: CatalogStatus.error,
+            errorMessage: error.toString(),
+          ),
+        );
+      }
+    }
+  }
+
+  /// Updates search text and reloads results from page 0.
+  Future<void> setSearch(String rawSearch) {
+    final trimmed = rawSearch.trim();
+    return applyQuery(
+      state.query.copyWith(
+        search: trimmed.isEmpty ? null : trimmed,
+        clearSearch: trimmed.isEmpty,
+      ),
+    );
+  }
+
+  /// Filters by vehicle kind (`truck`, `trailer_owned`, `trailer`, `wheel`).
+  Future<void> setVehicleKind(String? kind) {
+    return applyQuery(
+      state.query.copyWith(
+        vehicleKind: kind,
+        clearVehicleKind: kind == null || kind.isEmpty,
+        clearBrand: true,
+        clearSlot: true,
+      ),
+    );
+  }
+
+  /// Filters by brand key (e.g. `volvo.fh16_2012`).
+  Future<void> setBrand(String? brand) {
+    return applyQuery(
+      state.query.copyWith(
+        brand: brand,
+        clearBrand: brand == null || brand.isEmpty,
+      ),
+    );
+  }
+
+  /// Filters by accessory slot name (e.g. `b_grill`, `paint_job`).
+  Future<void> setSlot(String? slot) {
+    return applyQuery(
+      state.query.copyWith(
+        slot: slot,
+        clearSlot: slot == null || slot.isEmpty,
+      ),
+    );
+  }
+
+  /// Toggles filtering exclusively to company paint jobs.
+  Future<void> setCompanyPaintOnly(bool enabled) {
+    return applyQuery(state.query.copyWith(companyPaintOnly: enabled));
+  }
+
+  /// Filters by compatibility (`suitable_for[]` target unit name).
+  Future<void> setSuitableFor(String? target) {
+    return applyQuery(
+      state.query.copyWith(
+        suitableFor: target,
+        clearSuitableFor: target == null || target.isEmpty,
+      ),
+    );
+  }
+
+  /// Appends the next page of results when available.
+  Future<void> loadMore() async {
+    if (state.status == CatalogStatus.loading ||
+        state.status == CatalogStatus.loadingMore ||
+        !state.hasMore) {
+      return;
+    }
+
+    final nextOffset = state.items.length;
+    final nextQuery = state.query.copyWith(offset: nextOffset);
+
+    emit(state.copyWith(status: CatalogStatus.loadingMore, clearError: true));
+    try {
+      final page = await _repository.queryItems(
+        cachePath: _cachePath,
+        query: nextQuery,
+      );
+      if (isClosed) {
+        return;
+      }
+      emit(
+        state.copyWith(
+          status: CatalogStatus.ready,
+          items: [...state.items, ...page.items],
+          totalCount: page.totalCount,
+          query: nextQuery,
+        ),
+      );
+    } catch (error) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            status: CatalogStatus.error,
+            errorMessage: error.toString(),
+          ),
+        );
+      }
+    }
+  }
+
+  /// Loads full metadata for the selected canonical `data_path`.
+  Future<void> selectItem(String dataPath) async {
+    try {
+      final detail = await _repository.getItemDetail(
+        cachePath: _cachePath,
+        dataPath: dataPath,
+      );
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            selectedItem: detail,
+            clearSelectedItem: detail == null,
+          ),
+        );
+      }
+    } catch (error) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            status: CatalogStatus.error,
+            errorMessage: error.toString(),
+          ),
+        );
+      }
+    }
+  }
+
+  /// Refreshes external JSON hybrid presets without resetting catalog filters.
+  Future<void> reloadPresets() async {
+    try {
+      final presets = await _repository.loadPresets(presetsDir: _presetsDir);
+      if (!isClosed) {
+        emit(state.copyWith(presets: presets));
+      }
+    } catch (error) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            status: CatalogStatus.error,
+            errorMessage: error.toString(),
+          ),
+        );
+      }
+    }
+  }
+}
