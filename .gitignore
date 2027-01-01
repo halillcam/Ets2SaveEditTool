@@ -1,0 +1,43 @@
+# Internal project docs & notes (NEVER push to GitHub)
+.project_docs/
+Ets2_save_edit_tool.txt
+ROADMAP.md
+*.local.md
+
+# Local runtime caches, backups, test saves
+.cache/
+backups/
+test_saves/
+*.sii.bak
+
+# Rust
+target/
+**/target/
+**/*.rs.bk
+Cargo.lock.bak
+
+# Flutter / Dart
+.dart_tool/
+**/.dart_tool/
+.packages
+**/.packages
+.pub-cache/
+.pub/
+build/
+**/build/
+.flutter-plugins
+.flutter-plugins-dependencies
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/windows/flutter/ephemeral/
+**/linux/flutter/ephemeral/
+**/macos/Flutter/ephemeral/
+
+# IDE & OS
+.idea/
+.vscode/
+*.iml
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
