@@ -10,6 +10,8 @@ use zip::ZipArchive;
 
 use crate::cityhash::{hash_scs_path, normalize_scs_path};
 use crate::error::ArchiveError;
+use crate::gdeflate::decompress_gdeflate;
+use crate::steam::Ets2Installation;
 
 /// Identifies the container format of a mounted `.scs` or `.zip` archive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,6 +151,16 @@ impl ScsArchive {
         }
     }
 
+    /// Checks whether a virtual file path exists in this archive without reading its payload.
+    pub fn contains_file(&self, virtual_path: &str) -> bool {
+        let norm = normalize_scs_path(virtual_path);
+        match &self.kind {
+            ArchiveInner::HashFsV1(r) => r.contains_file(&norm),
+            ArchiveInner::HashFsV2(r) => r.contains_file(&norm),
+            ArchiveInner::Zip(r) => r.files.contains_key(&norm),
+        }
+    }
+
     /// Lists subdirectories and files directly under `virtual_dir` (returns `Ok(None)` if missing).
     pub fn list_dir(&mut self, virtual_dir: &str) -> Result<Option<DirListing>, ArchiveError> {
         let norm = normalize_scs_path(virtual_dir);
@@ -160,20 +172,63 @@ impl ScsArchive {
     }
 }
 
+struct LazyMount {
+    path: PathBuf,
+    archive: Option<ScsArchive>,
+}
+
+impl LazyMount {
+    fn open_mut(&mut self) -> Result<&mut ScsArchive, ArchiveError> {
+        if self.archive.is_none() {
+            self.archive = Some(ScsArchive::open(&self.path)?);
+        }
+        self.archive.as_mut().ok_or_else(|| ArchiveError::InvalidArchive {
+            path: self.path.clone(),
+            reason: "lazy mount failed to initialize".to_owned(),
+        })
+    }
+}
+
 /// Layered virtual filesystem combining base game archives, DLCs, and mods.
 ///
 /// Later mounted archives take priority over earlier ones when resolving files.
+/// Supports both eager mounts (`mount`) and on-demand lazy mounts (`mount_lazy`,
+/// `from_installation_lazy`) that keep only lightweight archive headers/indices
+/// in RAM and stream individual files directly from disk.
 pub struct ScsVfs {
     mounts: Vec<ScsArchive>,
+    lazy_mounts: Vec<LazyMount>,
 }
 
 impl ScsVfs {
     pub fn new() -> Self {
-        Self { mounts: Vec::new() }
+        Self {
+            mounts: Vec::new(),
+            lazy_mounts: Vec::new(),
+        }
+    }
+
+    /// Creates a lazy VFS over all archives in an ETS2 installation in SCS override order
+    /// (`base` < `base_share` < `base_vehicle` < `def` < `dlc_*` < mods) without opening
+    /// any archive handles until files are requested.
+    pub fn from_installation_lazy(install: &Ets2Installation) -> Self {
+        let mut vfs = Self::new();
+        for desc in install.index_archives() {
+            vfs.mount_lazy(&desc.path);
+        }
+        vfs
     }
 
     pub fn mount(&mut self, archive: ScsArchive) {
         self.mounts.push(archive);
+    }
+
+    /// Registers an archive path for on-demand (lazy) opening without reading it yet.
+    pub fn mount_lazy(&mut self, path: impl AsRef<Path>) {
+        self.lazy_mounts.push(LazyMount {
+            path: path.as_ref().to_path_buf(),
+            archive: None,
+        });
     }
 
     pub fn mounts(&self) -> &[ScsArchive] {
@@ -182,6 +237,42 @@ impl ScsVfs {
 
     pub fn mounts_mut(&mut self) -> &mut [ScsArchive] {
         &mut self.mounts
+    }
+
+    /// Total number of lazily registered archive paths.
+    pub fn lazy_mount_count(&self) -> usize {
+        self.lazy_mounts.len()
+    }
+
+    /// Number of lazy archives currently holding open file handles / index tables.
+    pub fn open_lazy_count(&self) -> usize {
+        self.lazy_mounts
+            .iter()
+            .filter(|m| m.archive.is_some())
+            .count()
+    }
+
+    /// Drops all opened lazy archive handles and their in-memory index tables to reclaim RAM.
+    pub fn evict_lazy_archives(&mut self) {
+        for m in &mut self.lazy_mounts {
+            m.archive = None;
+        }
+    }
+
+    /// Checks whether `virtual_path` exists in any eager or lazy mount without reading its payload.
+    pub fn contains_file(&mut self, virtual_path: &str) -> Result<bool, ArchiveError> {
+        let norm = normalize_scs_path(virtual_path);
+        for mount in self.mounts.iter().rev() {
+            if mount.contains_file(&norm) {
+                return Ok(true);
+            }
+        }
+        for lazy in self.lazy_mounts.iter_mut().rev() {
+            if lazy.open_mut()?.contains_file(&norm) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Reads a file from the highest-priority mounted archive, returning `(archive_name, bytes)`.
@@ -193,6 +284,12 @@ impl ScsVfs {
         for mount in self.mounts.iter_mut().rev() {
             if let Some(bytes) = mount.read_file(&norm)? {
                 return Ok(Some((mount.name().to_owned(), bytes)));
+            }
+        }
+        for lazy in self.lazy_mounts.iter_mut().rev() {
+            let archive = lazy.open_mut()?;
+            if let Some(bytes) = archive.read_file(&norm)? {
+                return Ok(Some((archive.name().to_owned(), bytes)));
             }
         }
         Ok(None)
@@ -211,6 +308,16 @@ impl ScsVfs {
 
         for mount in self.mounts.iter_mut() {
             if let Some(listing) = mount.list_dir(&norm)? {
+                for s in listing.subdirs {
+                    subdirs.insert(s);
+                }
+                for f in listing.files {
+                    files.insert(f);
+                }
+            }
+        }
+        for lazy in self.lazy_mounts.iter_mut() {
+            if let Some(listing) = lazy.open_mut()?.list_dir(&norm)? {
                 for s in listing.subdirs {
                     subdirs.insert(s);
                 }
@@ -379,6 +486,11 @@ impl HashFsV1Reader {
         }
     }
 
+    fn contains_file(&self, norm_path: &str) -> bool {
+        self.find_entry(norm_path)
+            .is_some_and(|e| (e.flags & V1_FLAG_DIRECTORY) == 0)
+    }
+
     fn read_file(&mut self, norm_path: &str, path: &Path) -> Result<Option<Vec<u8>>, ArchiveError> {
         let Some(entry) = self.find_entry(norm_path) else {
             return Ok(None);
@@ -432,8 +544,25 @@ impl HashFsV1Reader {
 // HashFS v2 (ETS2 / ATS 1.50+)
 // ---------------------------------------------------------------------------
 
+const V2_META_IMAGE: u8 = 0x01;
+const V2_META_SAMPLER: u8 = 0x02;
 const V2_META_PLAIN: u8 = 0x80;
 const V2_META_DIRECTORY: u8 = 0x81;
+const V2_META_MIP_TAIL: u8 = 0x82;
+const V2_META_MIP_STREAM: u8 = 0x83;
+const V2_META_TEXTURE: u8 = 0x84;
+
+/// Decoded HashFS v2 `0x01` + `0x02` image/texture metadata.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct HashFsV2ImageMeta {
+    width: u32,
+    height: u32,
+    mipmap_count: u32,
+    dxgi_format: u32,
+    is_cube: bool,
+    sampler_word: u32,
+    payload: (u8, u32, u32, u64),
+}
 
 struct HashFsV2Entry {
     hash: u64,
@@ -579,6 +708,60 @@ impl HashFsV2Reader {
         None
     }
 
+    fn locate_image_meta(&self, entry: &HashFsV2Entry) -> Option<HashFsV2ImageMeta> {
+        let base = entry.meta_index as usize;
+        let mut img_words: Option<(u32, u32)> = None;
+        let mut sampler_word = 0u32;
+        let mut payload: Option<(u8, u32, u32, u64)> = None;
+
+        for i in 0..entry.meta_count as usize {
+            let w0 = *self.meta_words.get(base + i)?;
+            let meta_type = (w0 >> 24) as u8;
+            let pidx = (w0 & 0x00FF_FFFF) as usize;
+            match meta_type {
+                V2_META_IMAGE => {
+                    let iw0 = *self.meta_words.get(pidx)?;
+                    let iw1 = *self.meta_words.get(pidx + 1)?;
+                    img_words = Some((iw0, iw1));
+                }
+                V2_META_SAMPLER => {
+                    sampler_word = *self.meta_words.get(pidx)?;
+                }
+                V2_META_TEXTURE | V2_META_MIP_TAIL | V2_META_MIP_STREAM => {
+                    if payload.is_none() || meta_type == V2_META_TEXTURE {
+                        let w1 = *self.meta_words.get(pidx)?;
+                        let w2 = *self.meta_words.get(pidx + 1)?;
+                        let w4 = *self.meta_words.get(pidx + 3)?;
+                        let compression = (w1 >> 28) as u8;
+                        let comp_size = w1 & 0x0FFF_FFFF;
+                        let uncomp_size = w2 & 0x0FFF_FFFF;
+                        let offset = (w4 as u64) * 16;
+                        payload = Some((compression, comp_size, uncomp_size, offset));
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let (iw0, iw1) = img_words?;
+        let payload = payload?;
+        let width = (iw0 & 0xFFFF) + 1;
+        let height = ((iw0 >> 16) & 0xFFFF) + 1;
+        let mipmap_count = (iw1 & 0x0F) + 1;
+        let dxgi_format = (iw1 >> 4) & 0xFF;
+        let is_cube = ((iw1 >> 12) & 0x0F) == 1;
+
+        Some(HashFsV2ImageMeta {
+            width,
+            height,
+            mipmap_count,
+            dxgi_format,
+            is_cube,
+            sampler_word,
+            payload,
+        })
+    }
+
     fn read_payload(
         &mut self,
         compression: u8,
@@ -614,6 +797,16 @@ impl HashFsV2Reader {
                     })?;
                 inflate_zlib(&raw, uncomp_size as usize, path)
             }
+            2 | 3 => {
+                let mut raw = vec![0u8; comp_size as usize];
+                self.file
+                    .read_exact(&mut raw)
+                    .map_err(|source| ArchiveError::Io {
+                        path: path.to_path_buf(),
+                        source,
+                    })?;
+                decompress_gdeflate(&raw, uncomp_size as usize, path)
+            }
             other => Err(ArchiveError::UnsupportedCompression {
                 path: path.to_path_buf(),
                 compression: other,
@@ -621,20 +814,61 @@ impl HashFsV2Reader {
         }
     }
 
-    fn read_file(&mut self, norm_path: &str, path: &Path) -> Result<Option<Vec<u8>>, ArchiveError> {
-        let Some(entry) = self.find_entry(norm_path) else {
-            return Ok(None);
-        };
-        if (entry.flags & 1) != 0 {
-            return Ok(None);
+    fn contains_file(&self, norm_path: &str) -> bool {
+        if let Some(entry) = self.find_entry(norm_path) {
+            if (entry.flags & 1) == 0
+                && (self.locate_payload(entry, V2_META_PLAIN).is_some()
+                    || self.locate_image_meta(entry).is_some())
+            {
+                return true;
+            }
         }
-        let Some((compression, comp_size, uncomp_size, offset)) =
-            self.locate_payload(entry, V2_META_PLAIN)
-        else {
-            return Ok(None);
-        };
-        self.read_payload(compression, comp_size, uncomp_size, offset, path)
-            .map(Some)
+        if let Some(stem) = norm_path.strip_suffix(".dds") {
+            let tobj_path = format!("{stem}.tobj");
+            if let Some(entry) = self.find_entry(&tobj_path) {
+                if (entry.flags & 1) == 0 && self.locate_image_meta(entry).is_some() {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    fn read_file(&mut self, norm_path: &str, path: &Path) -> Result<Option<Vec<u8>>, ArchiveError> {
+        if let Some(entry) = self.find_entry(norm_path) {
+            if (entry.flags & 1) != 0 {
+                return Ok(None);
+            }
+            if let Some((compression, comp_size, uncomp_size, offset)) =
+                self.locate_payload(entry, V2_META_PLAIN)
+            {
+                return self
+                    .read_payload(compression, comp_size, uncomp_size, offset, path)
+                    .map(Some);
+            }
+            if let Some(meta) = self.locate_image_meta(entry) {
+                return Ok(Some(synthesize_v2_tobj(norm_path, &meta)));
+            }
+        }
+
+        // In ETS2 1.50+ HashFS v2, `.dds` payloads are bundled inside their companion `.tobj`
+        // entry (`0x01` image metadata + `0x84`/`0x82`/`0x83` mipmap stream). Reconstruct a
+        // standard DX10 `.dds` file transparently on demand.
+        if let Some(stem) = norm_path.strip_suffix(".dds") {
+            let tobj_path = format!("{stem}.tobj");
+            if let Some(entry) = self.find_entry(&tobj_path) {
+                if (entry.flags & 1) == 0 {
+                    if let Some(meta) = self.locate_image_meta(entry) {
+                        let (compression, comp_size, uncomp_size, offset) = meta.payload;
+                        let raw_mips =
+                            self.read_payload(compression, comp_size, uncomp_size, offset, path)?;
+                        return Ok(Some(reconstruct_v2_dds(&meta, &raw_mips)));
+                    }
+                }
+            }
+        }
+
+        Ok(None)
     }
 
     fn list_dir(&mut self, norm_dir: &str, path: &Path) -> Result<Option<DirListing>, ArchiveError> {
@@ -690,6 +924,211 @@ fn parse_v2_dir_listing(data: &[u8], path: &Path) -> Result<DirListing, ArchiveE
         }
     }
     Ok(DirListing { subdirs, files })
+}
+
+/// Synthesizes a standard text `.tobj` descriptor from HashFS v2 `0x01`/`0x02` metadata
+/// so downstream material/texture loaders work uniformly across HashFS v1, v2, and ZIP mods.
+fn synthesize_v2_tobj(norm_tobj_path: &str, meta: &HashFsV2ImageMeta) -> Vec<u8> {
+    let dds_path = if let Some(stem) = norm_tobj_path.strip_suffix(".tobj") {
+        format!("/{stem}.dds")
+    } else {
+        format!("/{norm_tobj_path}.dds")
+    };
+
+    // Sampler word low bits encode addressing/filtering; default to repeat when unset.
+    let addr_u = decode_v2_sampler_addr((meta.sampler_word >> 6) & 0x07);
+    let addr_v = decode_v2_sampler_addr((meta.sampler_word >> 9) & 0x07);
+    let is_srgb = is_dxgi_srgb(meta.dxgi_format);
+
+    let mut text = String::with_capacity(dds_path.len() + 64);
+    if meta.is_cube {
+        text.push_str("map cube\n");
+        for _ in 0..6 {
+            text.push('\t');
+            text.push_str(&dds_path);
+            text.push('\n');
+        }
+    } else {
+        text.push_str("map 2d\n\t");
+        text.push_str(&dds_path);
+        text.push('\n');
+    }
+    text.push_str("addr\n\t");
+    text.push_str(addr_u);
+    text.push_str("\n\t");
+    text.push_str(addr_v);
+    text.push('\n');
+    if meta.mipmap_count <= 1 {
+        text.push_str("nomips\n");
+    }
+    if !is_srgb {
+        text.push_str("color_space linear\n");
+    }
+    text.into_bytes()
+}
+
+fn decode_v2_sampler_addr(bits: u32) -> &'static str {
+    match bits {
+        1 => "clamp_to_edge",
+        2 => "clamp_to_border",
+        3 => "mirror",
+        _ => "repeat",
+    }
+}
+
+fn is_dxgi_srgb(dxgi_format: u32) -> bool {
+    matches!(dxgi_format, 29 | 72 | 75 | 78 | 91 | 93 | 99)
+}
+
+/// Returns `(is_block_compressed, block_or_pixel_bytes)` for a DXGI format code.
+fn dxgi_format_layout(dxgi_format: u32) -> (bool, usize) {
+    match dxgi_format {
+        // BC1 (70..=72), BC4 (79..=81): 4x4 blocks, 8 bytes/block.
+        70..=72 | 79..=81 => (true, 8),
+        // BC2 (73..=75), BC3 (76..=78), BC5 (82..=84), BC6H (94..=96), BC7 (97..=99): 4x4 blocks, 16 bytes/block.
+        73..=78 | 82..=84 | 94..=99 => (true, 16),
+        // 64-bit / 128-bit formats
+        2..=4 => (false, 16),
+        10..=14 => (false, 8),
+        // 32-bit uncompressed (RGBA8, BGRA8, R32F, etc.)
+        27..=32 | 39..=43 | 87..=93 => (false, 4),
+        // 16-bit uncompressed
+        48..=59 | 85..=86 => (false, 2),
+        // 8-bit uncompressed
+        60..=65 => (false, 1),
+        // Safe fallback (4 bytes/pixel)
+        _ => (false, 4),
+    }
+}
+
+#[inline]
+fn align_up(val: usize, alignment: usize) -> usize {
+    let rem = val % alignment;
+    if rem == 0 {
+        val
+    } else {
+        val + (alignment - rem)
+    }
+}
+
+/// Reconstructs a standard DX10 `.dds` file (148-byte header + tightly-packed mip chain)
+/// from HashFS v2 `0x01` metadata and D3D12-padded (`256B` row pitch / `512B` mip placement)
+/// decompressed mipmap bytes.
+fn reconstruct_v2_dds(meta: &HashFsV2ImageMeta, raw_mips: &[u8]) -> Vec<u8> {
+    let (is_bc, elem_bytes) = dxgi_format_layout(meta.dxgi_format);
+    let array_size = if meta.is_cube { 6u32 } else { 1u32 };
+    let mips = meta.mipmap_count.max(1);
+
+    let mip_metrics = |mip: u32| -> (usize, usize) {
+        let w = (meta.width >> mip).max(1) as usize;
+        let h = (meta.height >> mip).max(1) as usize;
+        if is_bc {
+            let blocks_x = w.div_ceil(4);
+            let blocks_y = h.div_ceil(4);
+            (blocks_x * elem_bytes, blocks_y)
+        } else {
+            (w * elem_bytes, h)
+        }
+    };
+
+    // Compute tightly-packed total payload size.
+    let mut tight_total = 0usize;
+    for _ in 0..array_size {
+        for m in 0..mips {
+            let (row_bytes, rows) = mip_metrics(m);
+            tight_total += row_bytes * rows;
+        }
+    }
+
+    // Build 148-byte DX10 DDS header: 4B magic + 124B DDS_HEADER + 20B DDS_HEADER_DXT10.
+    let mut out = Vec::with_capacity(148 + tight_total);
+    out.extend_from_slice(b"DDS ");
+
+    let (mip0_row_bytes, mip0_rows) = mip_metrics(0);
+    let mut dds_flags: u32 = 0x1 | 0x2 | 0x4 | 0x1000; // CAPS | HEIGHT | WIDTH | PIXELFORMAT
+    if mips > 1 {
+        dds_flags |= 0x2_0000; // MIPMAPCOUNT
+    }
+    let pitch_or_linear = if is_bc {
+        dds_flags |= 0x8_0000; // LINEARSIZE
+        (mip0_row_bytes * mip0_rows) as u32
+    } else {
+        dds_flags |= 0x8; // PITCH
+        mip0_row_bytes as u32
+    };
+
+    // DDS_HEADER (124 bytes)
+    let mut hdr = [0u8; 124];
+    hdr[0..4].copy_from_slice(&124u32.to_le_bytes()); // dwSize
+    hdr[4..8].copy_from_slice(&dds_flags.to_le_bytes()); // dwFlags
+    hdr[8..12].copy_from_slice(&meta.height.to_le_bytes()); // dwHeight
+    hdr[12..16].copy_from_slice(&meta.width.to_le_bytes()); // dwWidth
+    hdr[16..20].copy_from_slice(&pitch_or_linear.to_le_bytes()); // dwPitchOrLinearSize
+    hdr[20..24].copy_from_slice(&1u32.to_le_bytes()); // dwDepth
+    hdr[24..28].copy_from_slice(&mips.to_le_bytes()); // dwMipMapCount
+    // DDS_PIXELFORMAT at offset 72 (32 bytes): DDPF_FOURCC = 0x4, FourCC = "DX10"
+    hdr[72..76].copy_from_slice(&32u32.to_le_bytes());
+    hdr[76..80].copy_from_slice(&0x4u32.to_le_bytes());
+    hdr[80..84].copy_from_slice(b"DX10");
+    // dwCaps at offset 104: DDSCAPS_TEXTURE (0x1000) | optional COMPLEX/MIPMAP
+    let mut caps = 0x1000u32;
+    if mips > 1 || meta.is_cube {
+        caps |= 0x8 | 0x40_0000; // COMPLEX | MIPMAP
+    }
+    hdr[104..108].copy_from_slice(&caps.to_le_bytes());
+    if meta.is_cube {
+        // DDSCAPS2_CUBEMAP | all 6 faces = 0xFE00
+        hdr[108..112].copy_from_slice(&0xFE00u32.to_le_bytes());
+    }
+    out.extend_from_slice(&hdr);
+
+    // DDS_HEADER_DXT10 (20 bytes)
+    out.extend_from_slice(&meta.dxgi_format.to_le_bytes()); // dxgiFormat
+    out.extend_from_slice(&3u32.to_le_bytes()); // D3D10_RESOURCE_DIMENSION_TEXTURE2D
+    let misc_flag = if meta.is_cube { 0x4u32 } else { 0u32 };
+    out.extend_from_slice(&misc_flag.to_le_bytes()); // miscFlag
+    out.extend_from_slice(&1u32.to_le_bytes()); // arraySize (1 cubemap = 1 array element in DX10)
+    out.extend_from_slice(&0u32.to_le_bytes()); // miscFlags2
+
+    // If raw_mips is already tightly packed, append directly.
+    if raw_mips.len() == tight_total {
+        out.extend_from_slice(raw_mips);
+        return out;
+    }
+
+    // Otherwise strip D3D12 256-byte row pitch and 512-byte mip placement alignment.
+    let mut src_off = 0usize;
+    let total_subresources = (array_size as usize) * (mips as usize);
+    let mut sub_idx = 0usize;
+    for _ in 0..array_size {
+        for m in 0..mips {
+            let (row_bytes, rows) = mip_metrics(m);
+            let padded_row = align_up(row_bytes, 256);
+            let is_last_sub = sub_idx + 1 == total_subresources;
+
+            for r in 0..rows {
+                let is_last_row = is_last_sub && (r + 1 == rows);
+                let step = if is_last_row { row_bytes } else { padded_row };
+                if src_off + row_bytes <= raw_mips.len() {
+                    out.extend_from_slice(&raw_mips[src_off..src_off + row_bytes]);
+                } else {
+                    let avail = raw_mips.len().saturating_sub(src_off);
+                    if avail > 0 {
+                        out.extend_from_slice(&raw_mips[src_off..src_off + avail]);
+                    }
+                    out.resize(out.len() + (row_bytes - avail), 0);
+                }
+                src_off = src_off.saturating_add(step);
+            }
+
+            if !is_last_sub {
+                src_off = align_up(src_off, 512);
+            }
+            sub_idx += 1;
+        }
+    }
+
+    out
 }
 
 // ---------------------------------------------------------------------------
@@ -1093,5 +1532,112 @@ mod tests {
         let (src, data) = vfs.read_file_with_source("/def/shared.sii").unwrap().unwrap();
         assert_eq!(src, "mod_test.zip");
         assert_eq!(data, b"from_mod");
+    }
+
+    #[test]
+    fn lazy_vfs_opens_archives_on_demand_and_evicts() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let base_path = dir.path().join("base.scs");
+        let dlc_path = dir.path().join("dlc_test.scs");
+        fs::write(
+            &base_path,
+            build_synthetic_hashfs_v2(&[("vehicle/test.pmd", b"BASE_PMD")]),
+        )
+        .unwrap();
+        fs::write(
+            &dlc_path,
+            build_synthetic_hashfs_v2(&[("vehicle/dlc_part.pmd", b"DLC_PMD")]),
+        )
+        .unwrap();
+
+        let mut vfs = ScsVfs::new();
+        vfs.mount_lazy(&base_path);
+        vfs.mount_lazy(&dlc_path);
+        assert_eq!(vfs.lazy_mount_count(), 2);
+        assert_eq!(vfs.open_lazy_count(), 0);
+
+        // Reading from highest-priority DLC opens only the DLC archive.
+        let (src, bytes) = vfs
+            .read_file_with_source("/vehicle/dlc_part.pmd")
+            .unwrap()
+            .unwrap();
+        assert_eq!(src, "dlc_test.scs");
+        assert_eq!(bytes, b"DLC_PMD");
+        assert_eq!(vfs.open_lazy_count(), 1);
+
+        // Reading from base opens the base archive too.
+        assert!(vfs.contains_file("/vehicle/test.pmd").unwrap());
+        assert_eq!(vfs.open_lazy_count(), 2);
+
+        vfs.evict_lazy_archives();
+        assert_eq!(vfs.open_lazy_count(), 0);
+    }
+
+    #[test]
+    fn reconstructs_v2_dds_from_d3d12_padded_mip_chain() {
+        // 8x8 BC3 texture with 4 mips (8x8, 4x4, 2x2, 1x1).
+        let meta = HashFsV2ImageMeta {
+            width: 8,
+            height: 8,
+            mipmap_count: 4,
+            dxgi_format: 78, // DXGI_FORMAT_BC3_UNORM_SRGB
+            is_cube: false,
+            sampler_word: 0,
+            payload: (0, 0, 0, 0),
+        };
+        // D3D12 padded layout:
+        // mip 0 (8x8): 2 rows * 256B = 512B (aligned to 512)
+        // mip 1 (4x4): 1 row * 256B -> padded to 512B
+        // mip 2 (2x2): 1 row * 256B -> padded to 512B
+        // mip 3 (1x1): 16B (last mip unpadded)
+        let mut padded = vec![0u8; 512 + 512 + 512 + 16];
+        padded[0..32].fill(0x11); // mip0 row0
+        padded[256..288].fill(0x22); // mip0 row1
+        padded[512..528].fill(0x33); // mip1
+        padded[1024..1040].fill(0x44); // mip2
+        padded[1536..1552].fill(0x55); // mip3
+
+        let dds = reconstruct_v2_dds(&meta, &padded);
+        assert_eq!(&dds[0..4], b"DDS ");
+        assert_eq!(&dds[84..88], b"DX10");
+        assert_eq!(u32::from_le_bytes(dds[128..132].try_into().unwrap()), 78);
+        // Tightly packed payload: 64 + 16 + 16 + 16 = 112 bytes.
+        assert_eq!(dds.len(), 148 + 112);
+        assert!(dds[148..180].iter().all(|&b| b == 0x11));
+        assert!(dds[180..212].iter().all(|&b| b == 0x22));
+        assert!(dds[212..228].iter().all(|&b| b == 0x33));
+        assert!(dds[228..244].iter().all(|&b| b == 0x44));
+        assert!(dds[244..260].iter().all(|&b| b == 0x55));
+
+        let tobj = synthesize_v2_tobj("vehicle/test/tex.tobj", &meta);
+        let tobj_str = String::from_utf8(tobj).unwrap();
+        assert!(tobj_str.contains("/vehicle/test/tex.dds"));
+    }
+
+    #[test]
+    #[ignore = "requires local ETS2 installation"]
+    fn live_ets2_reads_hashfs_v2_media_and_reconstructs_dds() {
+        let install = crate::detect_ets2_installation().expect("detect ETS2");
+        let mut vfs = ScsVfs::from_installation_lazy(&install);
+        assert!(vfs.lazy_mount_count() >= 4);
+        assert_eq!(vfs.open_lazy_count(), 0);
+
+        // Read a real HashFS v2 `.tobj` and its reconstructed `.dds` from `dlc_daf_tuning_pack.scs`.
+        let tobj_bytes = vfs
+            .read_file("/vehicle/truck/upgrade/windowtrim/daf_xf_euro6/windowtrim_e6.tobj")
+            .expect("read tobj")
+            .expect("tobj exists");
+        let tobj_text = String::from_utf8(tobj_bytes).expect("utf8 synthesized tobj");
+        assert!(tobj_text.contains("windowtrim_e6.dds"));
+
+        let dds_bytes = vfs
+            .read_file("/vehicle/truck/upgrade/windowtrim/daf_xf_euro6/windowtrim_e6.dds")
+            .expect("read reconstructed dds")
+            .expect("dds reconstructed");
+        assert_eq!(&dds_bytes[0..4], b"DDS ");
+        assert_eq!(&dds_bytes[84..88], b"DX10");
+        assert_eq!(u32::from_le_bytes(dds_bytes[128..132].try_into().unwrap()), 78);
+        // 256x256 BC3 with 9 mips tightly packed = 87,408 bytes + 148 header = 87,556 bytes.
+        assert_eq!(dds_bytes.len(), 148 + 87_408);
     }
 }

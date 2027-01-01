@@ -6,9 +6,16 @@ license.workspace = true
 
 [dependencies]
 bytemuck.workspace = true
+flate2.workspace = true
 glam.workspace = true
+scs_archive = { path = "../scs_archive" }
+scs_model = { path = "../scs_model" }
+sii_codec = { path = "../sii_codec" }
 thiserror.workspace = true
 wgpu.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true

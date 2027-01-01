@@ -30,4 +30,22 @@ pub enum RendererError {
     #[cfg(windows)]
     #[error("shared texture handle is null")]
     NullSharedHandle,
+
+    #[error("archive error: {0}")]
+    Archive(#[from] scs_archive::ArchiveError),
+
+    #[error("model error: {0}")]
+    Model(#[from] scs_model::ModelError),
+
+    #[error("SII codec error: {0}")]
+    Sii(#[from] sii_codec::SiiError),
+
+    #[error("GPU asset error: {0}")]
+    GpuAsset(String),
+
+    #[error("scene assembly error: {0}")]
+    Assembly(String),
+
+    #[error("offscreen readback failed: {0}")]
+    Readback(String),
 }

@@ -62,6 +62,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
 
   @protected
+  ViewportAccessoryInputDto dco_decode_box_autoadd_viewport_accessory_input_dto(
+    dynamic raw,
+  );
+
+  @protected
+  ViewportPaintUpdateDto dco_decode_box_autoadd_viewport_paint_update_dto(
+    dynamic raw,
+  );
+
+  @protected
   CacheStatusDto dco_decode_cache_status_dto(dynamic raw);
 
   @protected
@@ -131,6 +141,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<PresetPartDto> dco_decode_list_preset_part_dto(dynamic raw);
 
   @protected
+  Float32List dco_decode_list_prim_f_32_strict(dynamic raw);
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
@@ -144,6 +157,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<VehicleSummaryDto> dco_decode_list_vehicle_summary_dto(dynamic raw);
+
+  @protected
+  List<ViewportHookupInputDto> dco_decode_list_viewport_hookup_input_dto(
+    dynamic raw,
+  );
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -162,6 +180,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  Float32List? dco_decode_opt_list_prim_f_32_strict(dynamic raw);
 
   @protected
   List<SlotHookupPairDto>? dco_decode_opt_list_slot_hookup_pair_dto(
@@ -217,7 +238,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VehicleSummaryDto dco_decode_vehicle_summary_dto(dynamic raw);
 
   @protected
+  ViewportAccessoryInputDto dco_decode_viewport_accessory_input_dto(
+    dynamic raw,
+  );
+
+  @protected
+  ViewportAssemblyReportDto dco_decode_viewport_assembly_report_dto(
+    dynamic raw,
+  );
+
+  @protected
+  ViewportCameraModeDto dco_decode_viewport_camera_mode_dto(dynamic raw);
+
+  @protected
+  ViewportCameraPresetDto dco_decode_viewport_camera_preset_dto(dynamic raw);
+
+  @protected
+  ViewportHookupInputDto dco_decode_viewport_hookup_input_dto(dynamic raw);
+
+  @protected
   ViewportMetricsDto dco_decode_viewport_metrics_dto(dynamic raw);
+
+  @protected
+  ViewportPaintUpdateDto dco_decode_viewport_paint_update_dto(dynamic raw);
+
+  @protected
+  ViewportPartMountReportDto dco_decode_viewport_part_mount_report_dto(
+    dynamic raw,
+  );
+
+  @protected
+  ViewportSceneStatsDto dco_decode_viewport_scene_stats_dto(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -267,6 +318,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  ViewportAccessoryInputDto sse_decode_box_autoadd_viewport_accessory_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ViewportPaintUpdateDto sse_decode_box_autoadd_viewport_paint_update_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CacheStatusDto sse_decode_cache_status_dto(SseDeserializer deserializer);
@@ -356,6 +417,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Float32List sse_decode_list_prim_f_32_strict(SseDeserializer deserializer);
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
@@ -375,6 +439,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<VehicleSummaryDto> sse_decode_list_vehicle_summary_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ViewportHookupInputDto> sse_decode_list_viewport_hookup_input_dto(
     SseDeserializer deserializer,
   );
 
@@ -399,6 +468,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  Float32List? sse_decode_opt_list_prim_f_32_strict(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<SlotHookupPairDto>? sse_decode_opt_list_slot_hookup_pair_dto(
@@ -464,7 +538,47 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ViewportAccessoryInputDto sse_decode_viewport_accessory_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ViewportAssemblyReportDto sse_decode_viewport_assembly_report_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ViewportCameraModeDto sse_decode_viewport_camera_mode_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ViewportCameraPresetDto sse_decode_viewport_camera_preset_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ViewportHookupInputDto sse_decode_viewport_hookup_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ViewportMetricsDto sse_decode_viewport_metrics_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ViewportPaintUpdateDto sse_decode_viewport_paint_update_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ViewportPartMountReportDto sse_decode_viewport_part_mount_report_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ViewportSceneStatsDto sse_decode_viewport_scene_stats_dto(
     SseDeserializer deserializer,
   );
 
@@ -533,6 +647,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_viewport_accessory_input_dto(
+    ViewportAccessoryInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_viewport_paint_update_dto(
+    ViewportPaintUpdateDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_cache_status_dto(
@@ -658,6 +784,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_prim_f_32_strict(
+    Float32List self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
@@ -688,6 +820,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_viewport_hookup_input_dto(
+    List<ViewportHookupInputDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -713,6 +851,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_prim_f_32_strict(
+    Float32List? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_list_slot_hookup_pair_dto(
@@ -799,8 +943,56 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_viewport_accessory_input_dto(
+    ViewportAccessoryInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_viewport_assembly_report_dto(
+    ViewportAssemblyReportDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_viewport_camera_mode_dto(
+    ViewportCameraModeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_viewport_camera_preset_dto(
+    ViewportCameraPresetDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_viewport_hookup_input_dto(
+    ViewportHookupInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_viewport_metrics_dto(
     ViewportMetricsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_viewport_paint_update_dto(
+    ViewportPaintUpdateDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_viewport_part_mount_report_dto(
+    ViewportPartMountReportDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_viewport_scene_stats_dto(
+    ViewportSceneStatsDto self,
     SseSerializer serializer,
   );
 }

@@ -26,6 +26,11 @@ Widget _buildTestApp(ViewportCubit cubit) {
 void main() {
   late _MockViewportRepository repository;
 
+  setUpAll(() {
+    registerFallbackValue(ViewportCameraPreset.front);
+    registerFallbackValue(ViewportCameraMode.exterior);
+  });
+
   setUp(() {
     repository = _MockViewportRepository();
     when(() => repository.dispose()).thenAnswer((_) async {});
@@ -33,6 +38,9 @@ void main() {
           width: any(named: 'width'),
           height: any(named: 'height'),
         )).thenAnswer((_) async {});
+    when(() => repository.setCameraPreset(any())).thenAnswer((_) async {});
+    when(() => repository.setCameraMode(any())).thenAnswer((_) async {});
+    when(() => repository.setShowLocators(any())).thenAnswer((_) async {});
     when(() => repository.tickAndGetMetrics()).thenAnswer(
       (_) async => const ViewportMetrics(
         fps: 60.0,
@@ -46,7 +54,8 @@ void main() {
     );
   });
 
-  testWidgets('renders texture view, metrics bar, and camera hints when ready',
+  testWidgets(
+      'renders texture view, metrics bar, camera toolbar, and camera hints when ready',
       (tester) async {
     when(() => repository.initialize(
           width: any(named: 'width'),
@@ -71,8 +80,22 @@ void main() {
 
     await tester.tap(find.text(AppStrings.actionResetCamera));
     await tester.pump();
-
     verify(() => repository.resetCamera()).called(1);
+
+    await tester.tap(find.text(AppStrings.presetFront));
+    await tester.pump();
+    verify(() => repository.setCameraPreset(ViewportCameraPreset.front))
+        .called(1);
+
+    await tester.tap(find.text(AppStrings.modeExterior));
+    await tester.pump();
+    verify(() => repository.setCameraMode(ViewportCameraMode.interior))
+        .called(1);
+
+    await tester.tap(find.text(AppStrings.toggleLocators));
+    await tester.pump();
+    verify(() => repository.setShowLocators(true)).called(1);
+
     await cubit.close();
   });
 

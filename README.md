@@ -2,7 +2,7 @@
 
 Open-source 3D save editor for **Euro Truck Simulator 2** built with **Flutter (Windows Desktop)** and **Rust (`wgpu` / DirectX 12)**.
 
-> **Status:** Phase 2 — Profile/save scanner with Steam Cloud detection, native `ScsC`/`BSII`/`3nK` SII codec, lossless AST editor with community stacked/hookup snippet support, automatic backup/restore, and Flutter `ProfileCubit`/`GarageCubit`/`EditorCubit` data layer.
+> **Status:** Phase 3 — Native Rust HashFS v2 GDeflate/DDS media reader, `.pmd`/`.pmg`/`.mat`/`.tobj`/`.dds` BCn GPU loader with LRU caching, hierarchical locator + stacked/hookup 3D assembly, `eut2.truckpaint` WGSL shader, exterior/interior camera modes, and Flutter `ViewportCubit` bridge.
 
 ## Goals
 
@@ -23,9 +23,9 @@ Open-source 3D save editor for **Euro Truck Simulator 2** built with **Flutter (
 ├── rust/                    # Modular Rust workspace
 │   └── crates/
 │       ├── bridge_api/      # flutter_rust_bridge v2 + irondash_texture FFI crate
-│       ├── renderer_wgpu/   # wgpu (DX12) 3D renderer and orbit camera
-│       ├── scs_archive/     # HashFS v1/v2 + ZIP reader & SQLite catalog indexer
-│       ├── scs_model/       # PMD/PMG/MAT/TOBJ/DDS parser (planned Phase 3)
+│       ├── renderer_wgpu/   # wgpu (DX12) 3D renderer, hierarchical assembly, eut2.truckpaint WGSL & camera
+│       ├── scs_archive/     # HashFS v1/v2 (GDeflate/DDS) + ZIP reader & SQLite catalog indexer
+│       ├── scs_model/       # Native PMD/PMG/MAT/TOBJ/DDS BCn parser & memory-budgeted LRU cache
 │       └── sii_codec/       # ScsC/BSII/3nK SII codec, lossless AST & backup manager
 └── .github/workflows/       # CI pipeline (cargo test, flutter analyze, flutter test)
 ```

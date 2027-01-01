@@ -230,6 +230,7 @@ dependencies = [
  "renderer_wgpu",
  "scs_archive",
  "sii_codec",
+ "tempfile",
  "thiserror 2.0.30",
 ]
 
@@ -1545,7 +1546,12 @@ name = "renderer_wgpu"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "flate2",
  "glam",
+ "scs_archive",
+ "scs_model",
+ "sii_codec",
+ "tempfile",
  "thiserror 2.0.30",
  "wgpu",
  "windows",
@@ -1631,6 +1637,9 @@ dependencies = [
 name = "scs_model"
 version = "0.1.0"
 dependencies = [
+ "glam",
+ "scs_archive",
+ "tempfile",
  "thiserror 2.0.30",
 ]
 

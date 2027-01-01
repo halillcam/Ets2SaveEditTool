@@ -1,0 +1,1665 @@
+//! Hierarchical SCS 3D vehicle assembly engine.
+//!
+//! Resolves `sii_codec::VehicleSummary` accessories through `scs_archive::ScsVfs`
+//! and `scs_model` (`.pmd`/`.pmg`/`.mat`/`.tobj`/`.dds`), binds parts to `.pmg`
+//! locator transforms (`Mat4::from_scale_rotation_translation`), supports stacked
+//! duplicate slots (`2x b_grill`, `2x r_grill`, `2x sunshld`), chained
+//! `slot_name[]`/`slot_hookup[]` mounts (`smalllight7`, `bibendum`, `light2`, etc.),
+//! cross-truck hybrid parts, interior cabin models, and `<50ms` incremental updates.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::time::Instant;
+
+use glam::{Mat4, Vec3};
+use scs_archive::{ScsVfs, normalize_scs_path};
+use scs_model::cache::{AssetCacheStats, LruAssetCache};
+use scs_model::dds::GpuTextureData;
+use scs_model::mat::{ScsMaterial, resolve_vfs_path};
+use scs_model::pmd::PmdModel;
+use scs_model::pmg::{PmgModel, PmgPiece};
+use scs_model::tobj::TobjAsset;
+use sii_codec::{AccessorySummary, VehicleSummary, parse_sii_float, parse_sii_rgb};
+
+use crate::error::RendererError;
+use crate::gpu_assets::{
+    GpuTexture, MeshVertex, TruckpaintParams, build_material_uniform, is_clamp_address,
+};
+use crate::renderer::{PartVisibility, SceneDrawItem, SceneRenderer};
+
+const CPU_PMD_BUDGET_BYTES: usize = 8 * 1024 * 1024;
+const CPU_PMG_BUDGET_BYTES: usize = 48 * 1024 * 1024;
+const CPU_MAT_BUDGET_BYTES: usize = 8 * 1024 * 1024;
+const CPU_TOBJ_BUDGET_BYTES: usize = 4 * 1024 * 1024;
+const CPU_DDS_BUDGET_BYTES: usize = 16 * 1024 * 1024;
+
+/// Parsed model/material metadata extracted from a vehicle or accessory `.sii` definition.
+#[derive(Debug, Clone, Default)]
+pub struct AccessoryDefMeta {
+    pub exterior_model: Option<String>,
+    pub detail_model: Option<String>,
+    pub interior_model: Option<String>,
+    pub model: Option<String>,
+    pub variant: Option<String>,
+    pub look: Option<String>,
+    pub paint: Option<TruckpaintParams>,
+}
+
+/// Summary report returned after assembling a full vehicle into [`SceneRenderer`].
+#[derive(Debug, Clone)]
+pub struct AssemblyReport {
+    pub vehicle_id: String,
+    pub mounted_parts: usize,
+    pub mounted_hookups: usize,
+    pub draw_calls: usize,
+    pub locator_count: usize,
+    pub missing_assets: Vec<String>,
+    pub elapsed_ms: f64,
+    pub bbox_min: [f32; 3],
+    pub bbox_max: [f32; 3],
+}
+
+/// Summary report returned after an incremental add/replace part operation.
+#[derive(Debug, Clone)]
+pub struct PartMountReport {
+    pub part_id: String,
+    pub slot_category: String,
+    pub draw_calls_added: usize,
+    pub hookups_mounted: usize,
+    pub elapsed_ms: f64,
+}
+
+/// Combined CPU-side LRU cache telemetry for parsed SCS model assets.
+#[derive(Debug, Clone, Default)]
+pub struct CpuAssetCacheStats {
+    pub pmd: AssetCacheStats,
+    pub pmg: AssetCacheStats,
+    pub mat: AssetCacheStats,
+    pub tobj: AssetCacheStats,
+    pub dds: AssetCacheStats,
+    pub hookup_defs_indexed: usize,
+    pub accessory_defs_cached: usize,
+}
+
+impl CpuAssetCacheStats {
+    pub fn total_bytes(&self) -> usize {
+        self.pmd
+            .current_bytes
+            .saturating_add(self.pmg.current_bytes)
+            .saturating_add(self.mat.current_bytes)
+            .saturating_add(self.tobj.current_bytes)
+            .saturating_add(self.dds.current_bytes)
+    }
+}
+
+/// Budgeted CPU-side LRU caches for `.pmd`, `.pmg`, `.mat`, `.tobj`, `.dds`, and `.sii` defs.
+pub struct ScsAssetCache {
+    pub pmds: LruAssetCache<PmdModel>,
+    pub pmgs: LruAssetCache<PmgModel>,
+    pub mats: LruAssetCache<ScsMaterial>,
+    pub tobjs: LruAssetCache<TobjAsset>,
+    pub dds_files: LruAssetCache<GpuTextureData>,
+    accessory_defs: HashMap<String, AccessoryDefMeta>,
+    hookup_models: HashMap<String, AccessoryDefMeta>,
+    hookups_loaded: bool,
+}
+
+impl Default for ScsAssetCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ScsAssetCache {
+    pub fn new() -> Self {
+        Self {
+            pmds: LruAssetCache::new(CPU_PMD_BUDGET_BYTES),
+            pmgs: LruAssetCache::new(CPU_PMG_BUDGET_BYTES),
+            mats: LruAssetCache::new(CPU_MAT_BUDGET_BYTES),
+            tobjs: LruAssetCache::new(CPU_TOBJ_BUDGET_BYTES),
+            dds_files: LruAssetCache::new(CPU_DDS_BUDGET_BYTES),
+            accessory_defs: HashMap::new(),
+            hookup_models: HashMap::new(),
+            hookups_loaded: false,
+        }
+    }
+
+    /// Clears all CPU-side parsed asset caches.
+    pub fn clear(&mut self) {
+        self.pmds.clear();
+        self.pmgs.clear();
+        self.mats.clear();
+        self.tobjs.clear();
+        self.dds_files.clear();
+        self.accessory_defs.clear();
+    }
+
+    /// Returns a snapshot of all CPU LRU cache metrics.
+    pub fn stats(&self) -> CpuAssetCacheStats {
+        CpuAssetCacheStats {
+            pmd: self.pmds.stats(),
+            pmg: self.pmgs.stats(),
+            mat: self.mats.stats(),
+            tobj: self.tobjs.stats(),
+            dds: self.dds_files.stats(),
+            hookup_defs_indexed: self.hookup_models.len(),
+            accessory_defs_cached: self.accessory_defs.len(),
+        }
+    }
+
+    pub fn load_pmd(
+        &mut self,
+        vfs: &mut ScsVfs,
+        path: &str,
+    ) -> Result<Option<Arc<PmdModel>>, RendererError> {
+        let key = normalize_scs_path(path);
+        if let Some(cached) = self.pmds.get(&key) {
+            return Ok(Some(cached));
+        }
+        let Some(bytes) = vfs.read_file(&key)? else {
+            return Ok(None);
+        };
+        let parsed = Arc::new(PmdModel::parse(&bytes)?);
+        let approx_bytes = bytes.len().max(256);
+        self.pmds.insert(key, Arc::clone(&parsed), approx_bytes);
+        Ok(Some(parsed))
+    }
+
+    pub fn load_pmg(
+        &mut self,
+        vfs: &mut ScsVfs,
+        path: &str,
+    ) -> Result<Option<Arc<PmgModel>>, RendererError> {
+        let key = normalize_scs_path(path);
+        if let Some(cached) = self.pmgs.get(&key) {
+            return Ok(Some(cached));
+        }
+        let Some(bytes) = vfs.read_file(&key)? else {
+            return Ok(None);
+        };
+        let parsed = Arc::new(PmgModel::parse(&bytes)?);
+        let approx_bytes = bytes.len().max(512);
+        self.pmgs.insert(key, Arc::clone(&parsed), approx_bytes);
+        Ok(Some(parsed))
+    }
+
+    pub fn load_mat(
+        &mut self,
+        vfs: &mut ScsVfs,
+        path: &str,
+    ) -> Result<Option<Arc<ScsMaterial>>, RendererError> {
+        let key = normalize_scs_path(path);
+        if let Some(cached) = self.mats.get(&key) {
+            return Ok(Some(cached));
+        }
+        let Some(bytes) = vfs.read_file(&key)? else {
+            return Ok(None);
+        };
+        let parsed = Arc::new(ScsMaterial::parse_bytes(&bytes)?);
+        let approx_bytes = bytes.len().max(256);
+        self.mats.insert(key, Arc::clone(&parsed), approx_bytes);
+        Ok(Some(parsed))
+    }
+
+    pub fn load_tobj(
+        &mut self,
+        vfs: &mut ScsVfs,
+        path: &str,
+    ) -> Result<Option<Arc<TobjAsset>>, RendererError> {
+        let key = normalize_scs_path(path);
+        if let Some(cached) = self.tobjs.get(&key) {
+            return Ok(Some(cached));
+        }
+        let Some(bytes) = vfs.read_file(&key)? else {
+            return Ok(None);
+        };
+        let parsed = Arc::new(TobjAsset::parse(&bytes)?);
+        let approx_bytes = bytes.len().max(128);
+        self.tobjs.insert(key, Arc::clone(&parsed), approx_bytes);
+        Ok(Some(parsed))
+    }
+
+    pub fn load_dds(
+        &mut self,
+        vfs: &mut ScsVfs,
+        path: &str,
+        srgb: bool,
+    ) -> Result<Option<Arc<GpuTextureData>>, RendererError> {
+        let norm = normalize_scs_path(path);
+        let key = if srgb {
+            format!("{norm}#srgb")
+        } else {
+            format!("{norm}#lin")
+        };
+        if let Some(cached) = self.dds_files.get(&key) {
+            return Ok(Some(cached));
+        }
+        let Some(bytes) = vfs.read_file(&norm)? else {
+            return Ok(None);
+        };
+        let parsed = Arc::new(GpuTextureData::parse_dds_with_srgb(&bytes, srgb)?);
+        let size_bytes = parsed.total_byte_size().max(256);
+        self.dds_files.insert(key, Arc::clone(&parsed), size_bytes);
+        Ok(Some(parsed))
+    }
+
+    /// Loads and caches model/variant/look/paint metadata from an accessory `.sii` file.
+    pub fn load_accessory_def(
+        &mut self,
+        vfs: &mut ScsVfs,
+        data_path: &str,
+    ) -> Result<Option<AccessoryDefMeta>, RendererError> {
+        let key = normalize_scs_path(data_path);
+        if let Some(cached) = self.accessory_defs.get(&key) {
+            return Ok(Some(cached.clone()));
+        }
+        let Some(bytes) = vfs.read_file(&key)? else {
+            return Ok(None);
+        };
+        let text = match sii_codec::decode_sii_to_text(&bytes) {
+            Ok(t) => t,
+            Err(_) => String::from_utf8_lossy(&bytes).into_owned(),
+        };
+        let expanded = expand_sii_includes(&text, &key, vfs, 0, &mut HashSet::new());
+        let meta = parse_accessory_def_meta(&expanded);
+        self.accessory_defs.insert(key, meta.clone());
+        Ok(Some(meta))
+    }
+
+    /// Lazily indexes `def/vehicle/addon_hookups/*.sii` and `addon_hookup_storage*.sii`
+    /// so `slot_hookup[]` names like `smalllight7.addon_hookup` resolve in O(1).
+    pub fn resolve_hookup(
+        &mut self,
+        vfs: &mut ScsVfs,
+        hookup_name: &str,
+    ) -> Option<AccessoryDefMeta> {
+        if !self.hookups_loaded {
+            self.index_addon_hookups(vfs);
+            self.hookups_loaded = true;
+        }
+        let key = hookup_name.trim().trim_matches('"').to_ascii_lowercase();
+        self.hookup_models.get(&key).cloned()
+    }
+
+    fn index_addon_hookups(&mut self, vfs: &mut ScsVfs) {
+        let mut candidate_files = Vec::new();
+        if let Ok(dir) = vfs.list_dir("def/vehicle") {
+            for f in dir.files {
+                let lower = f.to_ascii_lowercase();
+                if lower.starts_with("addon_hookup_storage") && lower.ends_with(".sii") {
+                    candidate_files.push(format!("def/vehicle/{f}"));
+                }
+            }
+        }
+        if let Ok(dir) = vfs.list_dir("def/vehicle/addon_hookups") {
+            for f in dir.files {
+                let lower = f.to_ascii_lowercase();
+                if lower.ends_with(".sii") || lower.ends_with(".sui") {
+                    candidate_files.push(format!("def/vehicle/addon_hookups/{f}"));
+                }
+            }
+        }
+
+        for path in candidate_files {
+            if let Ok(Some(bytes)) = vfs.read_file(&path) {
+                let text = match sii_codec::decode_sii_to_text(&bytes) {
+                    Ok(t) => t,
+                    Err(_) => String::from_utf8_lossy(&bytes).into_owned(),
+                };
+                let expanded = expand_sii_includes(&text, &path, vfs, 0, &mut HashSet::new());
+                parse_hookup_units_into(&expanded, &mut self.hookup_models);
+            }
+        }
+    }
+}
+
+/// Stateful hierarchical assembler bridging [`VehicleSummary`], [`ScsVfs`], and [`SceneRenderer`].
+pub struct VehicleAssembler {
+    pub cache: ScsAssetCache,
+    locators: HashMap<String, Vec<Mat4>>,
+    all_locator_transforms: Vec<Mat4>,
+    active_paint: TruckpaintParams,
+    bbox_min: Vec3,
+    bbox_max: Vec3,
+    vehicle_id: String,
+}
+
+impl Default for VehicleAssembler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl VehicleAssembler {
+    pub fn new() -> Self {
+        Self {
+            cache: ScsAssetCache::new(),
+            locators: HashMap::new(),
+            all_locator_transforms: Vec::new(),
+            active_paint: TruckpaintParams::default(),
+            bbox_min: Vec3::splat(f32::INFINITY),
+            bbox_max: Vec3::splat(f32::NEG_INFINITY),
+            vehicle_id: String::new(),
+        }
+    }
+
+    /// Returns the currently active [`TruckpaintParams`].
+    pub fn active_paint(&self) -> &TruckpaintParams {
+        &self.active_paint
+    }
+
+    /// Returns the accumulated world-space locator map (`slot_name -> transforms`).
+    pub fn locators(&self) -> &HashMap<String, Vec<Mat4>> {
+        &self.locators
+    }
+
+    /// Returns CPU LRU cache statistics.
+    pub fn cpu_cache_stats(&self) -> CpuAssetCacheStats {
+        self.cache.stats()
+    }
+
+    /// Assembles a complete ETS2 truck/trailer from a [`VehicleSummary`] into `renderer`.
+    pub fn assemble_vehicle(
+        &mut self,
+        renderer: &mut SceneRenderer,
+        vfs: &mut ScsVfs,
+        vehicle: &VehicleSummary,
+    ) -> Result<AssemblyReport, RendererError> {
+        let start = Instant::now();
+        renderer.clear_scene();
+        self.locators.clear();
+        self.all_locator_transforms.clear();
+        self.bbox_min = Vec3::splat(f32::INFINITY);
+        self.bbox_max = Vec3::splat(f32::NEG_INFINITY);
+        self.vehicle_id = vehicle.unit_id.clone();
+
+        // Step 1: Resolve active paint job from vehicle_paint_job_accessory.
+        self.active_paint = self.resolve_vehicle_paint(vfs, vehicle)?;
+        let paint_mask_gpu = self.load_paint_mask_gpu(renderer, vfs)?;
+
+        let mut draw_items = Vec::new();
+        let mut missing_assets = Vec::new();
+        let mut mounted_parts = 0usize;
+        let mut mounted_hookups = 0usize;
+
+        // Partition accessories into mounting stages so parent locators exist first.
+        let mut chassis_list = Vec::new();
+        let mut cabin_list = Vec::new();
+        let mut interior_list = Vec::new();
+        let mut wheel_list = Vec::new();
+        let mut addon_list = Vec::new();
+
+        for acc in &vehicle.accessories {
+            if acc.unit_type == "vehicle_paint_job_accessory" || acc.slot_category == "paint_job" {
+                continue;
+            }
+            if acc.slot_category == "chassis" {
+                chassis_list.push(acc);
+            } else if acc.slot_category == "cabin" {
+                cabin_list.push(acc);
+            } else if acc.slot_category == "interior" {
+                interior_list.push(acc);
+            } else if acc.unit_type == "vehicle_wheel_accessory"
+                || is_wheel_slot(&acc.slot_category)
+            {
+                wheel_list.push(acc);
+            } else {
+                addon_list.push(acc);
+            }
+        }
+
+        // Step 2: Mount chassis at origin and collect its locators.
+        for acc in chassis_list {
+            let count = self.mount_single_accessory_into(
+                renderer,
+                vfs,
+                acc,
+                Mat4::IDENTITY,
+                PartVisibility::ExteriorOnly,
+                paint_mask_gpu.clone(),
+                true,
+                &mut draw_items,
+                &mut missing_assets,
+                &mut mounted_hookups,
+            )?;
+            if count > 0 {
+                mounted_parts += 1;
+            }
+        }
+
+        // Step 3: Mount cabin (plus its interior_model if present).
+        // In ETS2, truck cabins authored in chassis space already sit at y > 0.4;
+        // only apply the `cabin` suspension pivot locator if the cabin PMG is local-origin.
+        let cabin_pivot = self
+            .first_locator(&["cabin", "cab"])
+            .unwrap_or(Mat4::IDENTITY);
+        let mut cabin_transform = Mat4::IDENTITY;
+        for acc in cabin_list {
+            if let Ok(Some(def)) = self.cache.load_accessory_def(vfs, &acc.data_path)
+                && let Some(pmd_p) = def
+                    .exterior_model
+                    .as_deref()
+                    .or(def.detail_model.as_deref())
+                    .or(def.model.as_deref())
+                && let Ok(Some(pmg)) = self.cache.load_pmg(vfs, &replace_extension(pmd_p, "pmg"))
+                && pmg.bbox_min.y < 0.35
+                && pmg.bbox_max.z > -0.5
+            {
+                cabin_transform = cabin_pivot;
+            }
+            let count = self.mount_single_accessory_into(
+                renderer,
+                vfs,
+                acc,
+                cabin_transform,
+                PartVisibility::Both,
+                paint_mask_gpu.clone(),
+                true,
+                &mut draw_items,
+                &mut missing_assets,
+                &mut mounted_hookups,
+            )?;
+            if count > 0 {
+                mounted_parts += 1;
+            }
+        }
+
+        // Step 4: Mount interior cabin model at `cabin` locator (`InteriorOnly`).
+        for acc in interior_list {
+            let count = self.mount_single_accessory_into(
+                renderer,
+                vfs,
+                acc,
+                cabin_transform,
+                PartVisibility::InteriorOnly,
+                paint_mask_gpu.clone(),
+                true,
+                &mut draw_items,
+                &mut missing_assets,
+                &mut mounted_hookups,
+            )?;
+            if count > 0 {
+                mounted_parts += 1;
+            }
+        }
+
+        // Step 5: Mount wheels on matching `wheel_f_*` / `wheel_r_*` locators.
+        for acc in wheel_list {
+            let wheel_transforms = self.resolve_wheel_locators(acc);
+            for wt in wheel_transforms {
+                let count = self.mount_single_accessory_into(
+                    renderer,
+                    vfs,
+                    acc,
+                    wt,
+                    PartVisibility::ExteriorOnly,
+                    paint_mask_gpu.clone(),
+                    false,
+                    &mut draw_items,
+                    &mut missing_assets,
+                    &mut mounted_hookups,
+                )?;
+                if count > 0 {
+                    mounted_parts += 1;
+                }
+            }
+        }
+
+        // Step 6: Mount all exterior & interior accessories (supporting stacked duplicate slots
+        // like 2x b_grill, 2x r_grill, 2x sunshld AND chained slot_name[]/slot_hookup[] mounts).
+        for acc in addon_list {
+            let parent_transform = self
+                .find_accessory_locator(&acc.slot_category)
+                .unwrap_or_else(|| {
+                    if is_chassis_origin_slot(&acc.slot_category) {
+                        Mat4::IDENTITY
+                    } else {
+                        cabin_transform
+                    }
+                });
+            let visibility = if acc.is_interior {
+                PartVisibility::InteriorOnly
+            } else {
+                PartVisibility::Both
+            };
+            let count = self.mount_single_accessory_into(
+                renderer,
+                vfs,
+                acc,
+                parent_transform,
+                visibility,
+                paint_mask_gpu.clone(),
+                true,
+                &mut draw_items,
+                &mut missing_assets,
+                &mut mounted_hookups,
+            )?;
+            if count > 0 {
+                mounted_parts += 1;
+            }
+        }
+
+        let draw_calls = draw_items.len();
+        renderer.set_draw_items(draw_items);
+        renderer.set_locator_gizmos(&self.all_locator_transforms);
+
+        if self.bbox_min.is_finite() && self.bbox_max.is_finite() {
+            renderer.frame_bounds(self.bbox_min, self.bbox_max);
+            // Set interior anchor inside the upper front cabin region.
+            let cab_origin = cabin_transform.transform_point3(Vec3::ZERO);
+            let interior_anchor = Vec3::new(
+                cab_origin.x,
+                (self.bbox_max.y * 0.65).max(1.8),
+                cab_origin.z - 0.5,
+            );
+            renderer.set_interior_anchor(interior_anchor);
+        }
+
+        let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
+        let bbox_min = if self.bbox_min.is_finite() {
+            self.bbox_min.to_array()
+        } else {
+            [0.0; 3]
+        };
+        let bbox_max = if self.bbox_max.is_finite() {
+            self.bbox_max.to_array()
+        } else {
+            [0.0; 3]
+        };
+
+        Ok(AssemblyReport {
+            vehicle_id: self.vehicle_id.clone(),
+            mounted_parts,
+            mounted_hookups,
+            draw_calls,
+            locator_count: self.all_locator_transforms.len(),
+            missing_assets,
+            elapsed_ms,
+            bbox_min,
+            bbox_max,
+        })
+    }
+
+    /// Incrementally mounts a single accessory (including cross-truck/hybrid parts like
+    /// DAF `b_grill` on Volvo FH4 and its `slot_name[]`/`slot_hookup[]` children) from cache.
+    pub fn mount_accessory(
+        &mut self,
+        renderer: &mut SceneRenderer,
+        vfs: &mut ScsVfs,
+        accessory: &AccessorySummary,
+    ) -> Result<PartMountReport, RendererError> {
+        let start = Instant::now();
+        let paint_mask_gpu = self.load_paint_mask_gpu(renderer, vfs)?;
+        let parent_transform = self
+            .find_accessory_locator(&accessory.slot_category)
+            .or_else(|| self.first_locator(&["cabin", "cab"]))
+            .unwrap_or(Mat4::IDENTITY);
+        let visibility = if accessory.is_interior {
+            PartVisibility::InteriorOnly
+        } else {
+            PartVisibility::Both
+        };
+
+        let mut new_items = Vec::new();
+        let mut missing = Vec::new();
+        let mut hookups_mounted = 0usize;
+        let added = self.mount_single_accessory_into(
+            renderer,
+            vfs,
+            accessory,
+            parent_transform,
+            visibility,
+            paint_mask_gpu,
+            true,
+            &mut new_items,
+            &mut missing,
+            &mut hookups_mounted,
+        )?;
+        renderer.push_draw_items(new_items);
+        renderer.set_locator_gizmos(&self.all_locator_transforms);
+
+        Ok(PartMountReport {
+            part_id: accessory.unit_id.clone(),
+            slot_category: accessory.slot_category.clone(),
+            draw_calls_added: added,
+            hookups_mounted,
+            elapsed_ms: start.elapsed().as_secs_f64() * 1000.0,
+        })
+    }
+
+    /// Incrementally replaces an existing accessory by `old_unit_id` with `new_accessory`.
+    pub fn replace_accessory(
+        &mut self,
+        renderer: &mut SceneRenderer,
+        vfs: &mut ScsVfs,
+        old_unit_id: &str,
+        new_accessory: &AccessorySummary,
+    ) -> Result<PartMountReport, RendererError> {
+        let _ = renderer.remove_part_draw_items(old_unit_id);
+        self.mount_accessory(renderer, vfs, new_accessory)
+    }
+
+    /// Removes all draw items belonging to `unit_id` from the live scene.
+    pub fn remove_accessory(&mut self, renderer: &mut SceneRenderer, unit_id: &str) -> usize {
+        renderer.remove_part_draw_items(unit_id)
+    }
+
+    /// Updates `eut2.truckpaint` colors/mask in-place without re-uploading any meshes.
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_paint(
+        &mut self,
+        renderer: &mut SceneRenderer,
+        vfs: &mut ScsVfs,
+        paint_data_path: Option<&str>,
+        base_color: Option<[f32; 3]>,
+        flip_color: Option<[f32; 3]>,
+        flake_color: Option<[f32; 3]>,
+        mask_r_color: Option<[f32; 3]>,
+        mask_g_color: Option<[f32; 3]>,
+        mask_b_color: Option<[f32; 3]>,
+    ) -> Result<(), RendererError> {
+        if let Some(path) = paint_data_path
+            && let Some(meta) = self.cache.load_accessory_def(vfs, path)?
+            && let Some(paint) = meta.paint
+        {
+            self.active_paint = paint;
+        }
+        if let Some(c) = base_color {
+            self.active_paint.base_color = c;
+        }
+        if let Some(c) = flip_color {
+            self.active_paint.flip_color = c;
+        }
+        if let Some(c) = flake_color {
+            self.active_paint.flake_color = c;
+        }
+        if let Some(c) = mask_r_color {
+            self.active_paint.mask_r_color = c;
+        }
+        if let Some(c) = mask_g_color {
+            self.active_paint.mask_g_color = c;
+        }
+        if let Some(c) = mask_b_color {
+            self.active_paint.mask_b_color = c;
+        }
+
+        let mask_gpu = self.load_paint_mask_gpu(renderer, vfs)?;
+        renderer.update_truckpaint_params(&self.active_paint, mask_gpu);
+        Ok(())
+    }
+
+    /// Updates accessory-level `paint_color` tint (`&3c809d49` etc.) on a mounted part.
+    pub fn update_accessory_tint(
+        &mut self,
+        renderer: &mut SceneRenderer,
+        unit_id: &str,
+        paint_color: Option<[f32; 3]>,
+    ) -> usize {
+        renderer.update_part_tint(unit_id, paint_color)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mount_single_accessory_into(
+        &mut self,
+        renderer: &mut SceneRenderer,
+        vfs: &mut ScsVfs,
+        acc: &AccessorySummary,
+        world_transform: Mat4,
+        visibility: PartVisibility,
+        paint_mask_gpu: Option<Arc<GpuTexture>>,
+        record_locators: bool,
+        out_items: &mut Vec<SceneDrawItem>,
+        missing_assets: &mut Vec<String>,
+        mounted_hookups: &mut usize,
+    ) -> Result<usize, RendererError> {
+        let Some(def_meta) = self.cache.load_accessory_def(vfs, &acc.data_path)? else {
+            missing_assets.push(acc.data_path.clone());
+            return Ok(0);
+        };
+
+        let model_path = if visibility == PartVisibility::InteriorOnly {
+            def_meta
+                .interior_model
+                .clone()
+                .or(def_meta.detail_model.clone())
+                .or(def_meta.exterior_model.clone())
+                .or(def_meta.model.clone())
+        } else {
+            def_meta
+                .exterior_model
+                .clone()
+                .or(def_meta.detail_model.clone())
+                .or(def_meta.model.clone())
+                .or(def_meta.interior_model.clone())
+        };
+
+        let Some(pmd_path) = model_path else {
+            return Ok(0);
+        };
+
+        let mut added = self.mount_pmd_model(
+            renderer,
+            vfs,
+            &acc.unit_id,
+            &acc.slot_category,
+            &pmd_path,
+            def_meta.variant.as_deref(),
+            def_meta.look.as_deref(),
+            world_transform,
+            visibility,
+            acc.paint_color,
+            paint_mask_gpu.clone(),
+            record_locators,
+            out_items,
+            missing_assets,
+        )?;
+
+        // Also mount interior_model on cabin accessories when both exterior & interior exist.
+        if acc.slot_category == "cabin"
+            && let Some(ref int_pmd) = def_meta.interior_model
+            && int_pmd != &pmd_path
+        {
+            added += self.mount_pmd_model(
+                renderer,
+                vfs,
+                &format!("{}#interior", acc.unit_id),
+                "cabin_interior",
+                int_pmd,
+                def_meta.variant.as_deref(),
+                def_meta.look.as_deref(),
+                world_transform,
+                PartVisibility::InteriorOnly,
+                acc.paint_color,
+                paint_mask_gpu.clone(),
+                true,
+                out_items,
+                missing_assets,
+            )?;
+        }
+
+        // Chained slot_name[] -> slot_hookup[] mounting (e.g. smalllight7, bibendum, light2).
+        if !acc.slots.is_empty() {
+            let pmg_path = replace_extension(&pmd_path, "pmg");
+            if let Ok(Some(pmg)) = self.cache.load_pmg(vfs, &pmg_path) {
+                for pair in &acc.slots {
+                    let Some(loc) = pmg.find_locator(&pair.slot_name) else {
+                        continue;
+                    };
+                    let hookup_local = Mat4::from_scale_rotation_translation(
+                        Vec3::splat(loc.scale.max(0.001)),
+                        loc.rotation,
+                        loc.position,
+                    );
+                    let hookup_world = world_transform * hookup_local;
+                    if let Some(hookup_def) = self.cache.resolve_hookup(vfs, &pair.slot_hookup)
+                        && let Some(ref hookup_pmd) = hookup_def
+                            .model
+                            .as_ref()
+                            .or(hookup_def.exterior_model.as_ref())
+                    {
+                        let h_added = self.mount_pmd_model(
+                            renderer,
+                            vfs,
+                            &acc.unit_id,
+                            &pair.slot_name,
+                            hookup_pmd,
+                            hookup_def.variant.as_deref(),
+                            hookup_def.look.as_deref(),
+                            hookup_world,
+                            visibility,
+                            acc.paint_color,
+                            paint_mask_gpu.clone(),
+                            false,
+                            out_items,
+                            missing_assets,
+                        )?;
+                        if h_added > 0 {
+                            *mounted_hookups += 1;
+                            added += h_added;
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(added)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mount_pmd_model(
+        &mut self,
+        renderer: &mut SceneRenderer,
+        vfs: &mut ScsVfs,
+        part_id: &str,
+        slot_category: &str,
+        pmd_path: &str,
+        variant: Option<&str>,
+        look: Option<&str>,
+        world_transform: Mat4,
+        visibility: PartVisibility,
+        accessory_tint: Option<[f32; 3]>,
+        paint_mask_gpu: Option<Arc<GpuTexture>>,
+        record_locators: bool,
+        out_items: &mut Vec<SceneDrawItem>,
+        missing_assets: &mut Vec<String>,
+    ) -> Result<usize, RendererError> {
+        let Some(pmd) = self.cache.load_pmd(vfs, pmd_path)? else {
+            missing_assets.push(pmd_path.to_owned());
+            return Ok(0);
+        };
+        let pmg_path = replace_extension(pmd_path, "pmg");
+        let Some(pmg) = self.cache.load_pmg(vfs, &pmg_path)? else {
+            missing_assets.push(pmg_path);
+            return Ok(0);
+        };
+
+        let visible_parts = pmd.visible_parts_for_variant(variant);
+        let look_mats = pmd.materials_for_look(look);
+
+        // Record visible PMG locators into the vehicle's world-space locator registry.
+        if record_locators {
+            for loc in &pmg.locators {
+                if let Some(pidx) = loc.part_index
+                    && let Some(&is_vis) = visible_parts.get(pidx)
+                    && !is_vis
+                {
+                    continue;
+                }
+                let local = Mat4::from_scale_rotation_translation(
+                    Vec3::splat(loc.scale.max(0.001)),
+                    loc.rotation,
+                    loc.position,
+                );
+                let world = world_transform * local;
+                self.locators
+                    .entry(loc.name.to_ascii_lowercase())
+                    .or_default()
+                    .push(world);
+                self.all_locator_transforms.push(world);
+            }
+        }
+
+        // Update vehicle bounding box from PMG bounds.
+        if visibility != PartVisibility::InteriorOnly {
+            let corners = [
+                Vec3::new(pmg.bbox_min.x, pmg.bbox_min.y, pmg.bbox_min.z),
+                Vec3::new(pmg.bbox_max.x, pmg.bbox_max.y, pmg.bbox_max.z),
+            ];
+            for corner in corners {
+                let wc = world_transform.transform_point3(corner);
+                if wc.is_finite() {
+                    self.bbox_min = self.bbox_min.min(wc);
+                    self.bbox_max = self.bbox_max.max(wc);
+                }
+            }
+        }
+
+        let mut added = 0usize;
+        let norm_pmg = normalize_scs_path(&pmg_path);
+
+        for (piece_idx, piece) in pmg.pieces.iter().enumerate() {
+            if let Some(&is_vis) = visible_parts.get(piece.part_index)
+                && !is_vis
+            {
+                continue;
+            }
+            if piece.positions.is_empty() || piece.indices.is_empty() {
+                continue;
+            }
+            if let Some(part) = pmg.parts.get(piece.part_index)
+                && is_hidden_part_name(&part.name)
+            {
+                continue;
+            }
+
+            let mat_path = look_mats
+                .get(piece.material_index)
+                .map(String::as_str);
+
+            let scs_mat = if let Some(mp) = mat_path {
+                self.cache.load_mat(vfs, mp).ok().flatten()
+            } else {
+                None
+            };
+
+            if let Some(ref m) = scs_mat
+                && is_hidden_material(m)
+            {
+                continue;
+            }
+
+            let (base_tex_gpu, clamp_uv) = if let (Some(mp), Some(m)) = (mat_path, scs_mat.as_ref())
+            {
+                self.load_material_base_texture(renderer, vfs, mp, m)
+            } else {
+                (None, false)
+            };
+
+            let has_base = base_tex_gpu.is_some();
+            let has_mask = paint_mask_gpu.is_some();
+            let (shader_kind, mat_uniform) = if let Some(ref m) = scs_mat {
+                build_material_uniform(m, has_base, has_mask, &self.active_paint)
+            } else {
+                build_material_uniform(
+                    &ScsMaterial::default(),
+                    has_base,
+                    has_mask,
+                    &self.active_paint,
+                )
+            };
+
+            let mesh_key = format!("{norm_pmg}#p{piece_idx}");
+            let (vertices, indices) = build_mesh_vertices(piece);
+            let gpu_mesh = renderer.upload_mesh(&mesh_key, &vertices, &indices)?;
+
+            let item = renderer.create_draw_item(
+                part_id.to_owned(),
+                slot_category.to_owned(),
+                visibility,
+                shader_kind,
+                gpu_mesh,
+                world_transform,
+                accessory_tint,
+                mat_uniform,
+                base_tex_gpu,
+                paint_mask_gpu.clone(),
+                clamp_uv,
+            );
+            out_items.push(item);
+            added += 1;
+        }
+
+        Ok(added)
+    }
+
+    fn load_material_base_texture(
+        &mut self,
+        renderer: &mut SceneRenderer,
+        vfs: &mut ScsVfs,
+        mat_path: &str,
+        mat: &ScsMaterial,
+    ) -> (Option<Arc<GpuTexture>>, bool) {
+        let Some(slot) = mat.base_texture() else {
+            return (None, false);
+        };
+        let clamp = is_clamp_address(slot.u_address) || is_clamp_address(slot.v_address);
+        let tobj_path = slot.resolved_source(mat_path);
+        let Ok(Some(tobj)) = self.cache.load_tobj(vfs, &tobj_path) else {
+            return (None, clamp);
+        };
+        let resolved_dds = tobj.resolved_texture_paths(&tobj_path);
+        let Some(dds_path) = resolved_dds.first() else {
+            return (None, clamp);
+        };
+        let Ok(Some(dds_data)) = self.cache.load_dds(vfs, dds_path, tobj.color_space_srgb) else {
+            return (None, clamp);
+        };
+        let tex_key = format!("{dds_path}#{}", tobj.color_space_srgb);
+        let gpu_tex = renderer.upload_scs_dds(&tex_key, &dds_data).ok();
+        (gpu_tex, clamp)
+    }
+
+    fn load_paint_mask_gpu(
+        &mut self,
+        renderer: &mut SceneRenderer,
+        vfs: &mut ScsVfs,
+    ) -> Result<Option<Arc<GpuTexture>>, RendererError> {
+        let Some(ref mask_tobj) = self.active_paint.paint_job_mask_path.clone() else {
+            return Ok(None);
+        };
+        let Ok(Some(tobj)) = self.cache.load_tobj(vfs, mask_tobj) else {
+            return Ok(None);
+        };
+        let resolved = tobj.resolved_texture_paths(mask_tobj);
+        let Some(dds_path) = resolved.first() else {
+            return Ok(None);
+        };
+        let Ok(Some(dds_data)) = self.cache.load_dds(vfs, dds_path, tobj.color_space_srgb) else {
+            return Ok(None);
+        };
+        let key = format!("paint_mask:{dds_path}");
+        Ok(renderer.upload_scs_dds(&key, &dds_data).ok())
+    }
+
+    fn resolve_vehicle_paint(
+        &mut self,
+        vfs: &mut ScsVfs,
+        vehicle: &VehicleSummary,
+    ) -> Result<TruckpaintParams, RendererError> {
+        let mut params = TruckpaintParams::default();
+        let Some(pj) = vehicle
+            .accessories
+            .iter()
+            .find(|a| a.unit_type == "vehicle_paint_job_accessory" || a.slot_category == "paint_job")
+        else {
+            return Ok(params);
+        };
+
+        if let Some(meta) = self.cache.load_accessory_def(vfs, &pj.data_path)?
+            && let Some(def_paint) = meta.paint
+        {
+            params = def_paint;
+        }
+        if let Some(c) = pj.base_color {
+            params.base_color = c;
+        }
+        if let Some(c) = pj.flip_color {
+            params.flip_color = c;
+        }
+        if let Some(c) = pj.flake_color {
+            params.flake_color = c;
+        }
+        if let Some(c) = pj.mask_r_color {
+            params.mask_r_color = c;
+        }
+        if let Some(c) = pj.mask_g_color {
+            params.mask_g_color = c;
+        }
+        if let Some(c) = pj.mask_b_color {
+            params.mask_b_color = c;
+        }
+        Ok(params)
+    }
+
+    fn first_locator(&self, candidates: &[&str]) -> Option<Mat4> {
+        for name in candidates {
+            if let Some(list) = self.locators.get(*name)
+                && let Some(&first) = list.first()
+            {
+                return Some(first);
+            }
+        }
+        None
+    }
+
+    fn find_accessory_locator(&self, slot_category: &str) -> Option<Mat4> {
+        let lower = slot_category.to_ascii_lowercase();
+        if let Some(list) = self.locators.get(&lower)
+            && let Some(&first) = list.first()
+        {
+            return Some(first);
+        }
+        // Fallback prefix match (e.g. `set_dashbrd` -> `set_dashbrd_0`).
+        for (k, list) in &self.locators {
+            if k.starts_with(&lower)
+                && let Some(&first) = list.first()
+            {
+                return Some(first);
+            }
+        }
+        None
+    }
+
+    fn resolve_wheel_locators(&self, acc: &AccessorySummary) -> Vec<Mat4> {
+        let lower_path = acc.data_path.to_ascii_lowercase();
+        let is_front = acc.slot_category.starts_with("f_")
+            || lower_path.contains("/f_tire/")
+            || lower_path.contains("/f_disc/")
+            || lower_path.contains("/f_hub/")
+            || lower_path.contains("/f_nuts/")
+            || lower_path.contains("/f_cover/")
+            || lower_path.contains("/f_rim/");
+        let prefix = if is_front { "wheel_f_" } else { "wheel_r_" };
+        let mut results = Vec::new();
+
+        if let Some(offset) = acc.offset {
+            let left_idx = offset * 2;
+            let right_idx = offset * 2 + 1;
+            let candidates = [
+                format!("{prefix}{left_idx}_0"),
+                format!("{prefix}{right_idx}_0"),
+                format!("{prefix}{left_idx}"),
+                format!("{prefix}{right_idx}"),
+            ];
+            for name in &candidates {
+                if let Some(list) = self.locators.get(name) {
+                    results.extend(list.iter().copied());
+                }
+            }
+        }
+
+        if results.is_empty() {
+            let mut matching_keys: Vec<&String> = self
+                .locators
+                .keys()
+                .filter(|k| k.starts_with(prefix))
+                .collect();
+            matching_keys.sort();
+            for key in matching_keys {
+                if let Some(list) = self.locators.get(key) {
+                    results.extend(list.iter().copied());
+                }
+            }
+        }
+        results
+    }
+}
+
+fn is_hidden_part_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.contains("shadow")
+        || lower.contains("occluder")
+        || lower.contains("fakeshadow")
+        || lower == "coll"
+        || lower.starts_with("coll_")
+}
+
+fn is_hidden_material(mat: &ScsMaterial) -> bool {
+    if mat.is_shadow_only() {
+        return true;
+    }
+    let eff = mat.effect.to_ascii_lowercase();
+    eff.contains("shadow")
+        || eff.contains("fakeshadow")
+        || eff.contains("occluder")
+        || eff.contains("ui_shadow")
+}
+
+fn is_chassis_origin_slot(slot: &str) -> bool {
+    matches!(
+        slot,
+        "chassis"
+            | "f_bumper"
+            | "r_bumper"
+            | "r_fender"
+            | "r_fendr_top"
+            | "r_mudflap"
+            | "r_chs_cover"
+            | "sideskirt"
+            | "tank"
+            | "exhaust"
+            | "exhaust_l"
+            | "exhaust_r"
+            | "trlr_cables"
+            | "f_fender_chs"
+            | "f_intake_chs"
+            | "f_inlay_chs"
+            | "f_light_chs"
+            | "f_mudflap"
+            | "doorstep"
+    )
+}
+
+fn is_wheel_slot(slot: &str) -> bool {
+    matches!(
+        slot,
+        "f_tire"
+            | "f_rim"
+            | "f_disc"
+            | "f_hub"
+            | "f_nuts"
+            | "f_cover"
+            | "r_tire"
+            | "r_rim"
+            | "r_disc"
+            | "r_hub"
+            | "r_nuts"
+            | "r_cover"
+    )
+}
+
+fn build_mesh_vertices(piece: &PmgPiece) -> (Vec<MeshVertex>, Vec<u32>) {
+    let vert_count = piece.positions.len();
+    let uv0_set = piece.uv_sets.first();
+    let uv1_set = piece.uv_sets.get(1).or(uv0_set);
+    let mut vertices = Vec::with_capacity(vert_count);
+
+    for i in 0..vert_count {
+        let pos = piece.positions[i];
+        let normal = piece
+            .normals
+            .get(i)
+            .copied()
+            .unwrap_or(Vec3::Y)
+            .normalize_or_zero();
+        let uv0 = uv0_set
+            .and_then(|s| s.get(i))
+            .map(|v| [v.x, v.y])
+            .unwrap_or([0.0, 0.0]);
+        let uv1 = uv1_set
+            .and_then(|s| s.get(i))
+            .map(|v| [v.x, v.y])
+            .unwrap_or(uv0);
+        let color = piece
+            .colors
+            .get(i)
+            .map(|c| {
+                [
+                    c[0] as f32 / 255.0,
+                    c[1] as f32 / 255.0,
+                    c[2] as f32 / 255.0,
+                    c[3] as f32 / 255.0,
+                ]
+            })
+            .unwrap_or([1.0, 1.0, 1.0, 1.0]);
+
+        vertices.push(MeshVertex {
+            position: pos.to_array(),
+            normal: normal.to_array(),
+            uv0,
+            uv1,
+            color,
+        });
+    }
+
+    let indices: Vec<u32> = piece.indices.iter().map(|&idx| idx as u32).collect();
+    (vertices, indices)
+}
+
+fn replace_extension(path: &str, new_ext: &str) -> String {
+    if let Some((stem, _)) = path.rsplit_once('.') {
+        format!("{stem}.{new_ext}")
+    } else {
+        format!("{path}.{new_ext}")
+    }
+}
+
+fn expand_sii_includes(
+    text: &str,
+    current_path: &str,
+    vfs: &mut ScsVfs,
+    depth: usize,
+    visited: &mut HashSet<String>,
+) -> String {
+    if depth >= 6 {
+        return text.to_owned();
+    }
+    let mut out = String::with_capacity(text.len());
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        if let Some(rest) = trimmed.strip_prefix("@include")
+            && let Some(target) = extract_quoted(rest.trim())
+        {
+            let resolved = resolve_vfs_path(current_path, &target);
+            if visited.insert(resolved.clone())
+                && let Ok(Some(bytes)) = vfs.read_file(&resolved)
+            {
+                let inc_text = match sii_codec::decode_sii_to_text(&bytes) {
+                    Ok(t) => t,
+                    Err(_) => String::from_utf8_lossy(&bytes).into_owned(),
+                };
+                let nested = expand_sii_includes(&inc_text, &resolved, vfs, depth + 1, visited);
+                out.push_str(&nested);
+                out.push('\n');
+                visited.remove(&resolved);
+                continue;
+            }
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+fn parse_accessory_def_meta(text: &str) -> AccessoryDefMeta {
+    let mut meta = AccessoryDefMeta::default();
+    let mut paint = TruckpaintParams::default();
+    let mut has_paint_fields = false;
+
+    for raw_line in text.lines() {
+        let line = strip_line_comment(raw_line).trim();
+        let Some((k, v)) = line.split_once(':') else {
+            continue;
+        };
+        let key = k.trim();
+        let val = v.trim();
+
+        match key {
+            "exterior_model" => {
+                if meta.exterior_model.is_none() {
+                    meta.exterior_model = extract_quoted(val);
+                }
+            }
+            "detail_model" => {
+                if meta.detail_model.is_none() {
+                    meta.detail_model = extract_quoted(val);
+                }
+            }
+            "interior_model" => {
+                if meta.interior_model.is_none() {
+                    meta.interior_model = extract_quoted(val);
+                }
+            }
+            "model" => {
+                if meta.model.is_none() {
+                    meta.model = extract_quoted(val);
+                }
+            }
+            "variant" => {
+                if meta.variant.is_none() {
+                    meta.variant = Some(unquote_token(val));
+                }
+            }
+            "look" => {
+                if meta.look.is_none() {
+                    meta.look = Some(unquote_token(val));
+                }
+            }
+            "paint_job_mask" => {
+                paint.paint_job_mask_path = extract_quoted(val);
+                has_paint_fields = true;
+            }
+            "airbrush" => {
+                paint.is_airbrush = val.eq_ignore_ascii_case("true");
+                has_paint_fields = true;
+            }
+            "flipflake" => {
+                paint.is_flipflake = val.eq_ignore_ascii_case("true");
+                has_paint_fields = true;
+            }
+            "alternate_uvset" => {
+                paint.use_alternate_uvset = val.eq_ignore_ascii_case("true");
+                has_paint_fields = true;
+            }
+            "base_color" => {
+                if let Ok(rgb) = parse_sii_rgb(val) {
+                    paint.base_color = rgb;
+                    has_paint_fields = true;
+                }
+            }
+            "flip_color" => {
+                if let Ok(rgb) = parse_sii_rgb(val) {
+                    paint.flip_color = rgb;
+                    has_paint_fields = true;
+                }
+            }
+            "flake_color" => {
+                if let Ok(rgb) = parse_sii_rgb(val) {
+                    paint.flake_color = rgb;
+                    has_paint_fields = true;
+                }
+            }
+            "mask_r_color" => {
+                if let Ok(rgb) = parse_sii_rgb(val) {
+                    paint.mask_r_color = rgb;
+                    has_paint_fields = true;
+                }
+            }
+            "mask_g_color" => {
+                if let Ok(rgb) = parse_sii_rgb(val) {
+                    paint.mask_g_color = rgb;
+                    has_paint_fields = true;
+                }
+            }
+            "mask_b_color" => {
+                if let Ok(rgb) = parse_sii_rgb(val) {
+                    paint.mask_b_color = rgb;
+                    has_paint_fields = true;
+                }
+            }
+            "flip_strength" => {
+                if let Ok(f) = parse_sii_float(val) {
+                    paint.flip_strength = f;
+                    has_paint_fields = true;
+                }
+            }
+            "flake_density" => {
+                if let Ok(f) = parse_sii_float(val) {
+                    paint.flake_density = f;
+                    has_paint_fields = true;
+                }
+            }
+            "flake_scale" => {
+                if let Ok(f) = parse_sii_float(val) {
+                    paint.flake_scale = f;
+                    has_paint_fields = true;
+                }
+            }
+            "flake_clearcoat_rolloff" => {
+                if let Ok(f) = parse_sii_float(val) {
+                    paint.clearcoat_rolloff = f;
+                    has_paint_fields = true;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if has_paint_fields {
+        meta.paint = Some(paint);
+    }
+    meta
+}
+
+fn parse_hookup_units_into(text: &str, out: &mut HashMap<String, AccessoryDefMeta>) {
+    let mut current_name: Option<String> = None;
+    let mut current_meta = AccessoryDefMeta::default();
+
+    for raw_line in text.lines() {
+        let line = strip_line_comment(raw_line).trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("accessory_hookup_data")
+            && let Some((_, right)) = rest.split_once(':')
+        {
+            let name = right
+                .split('{')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase();
+            if !name.is_empty() {
+                current_name = Some(name);
+                current_meta = AccessoryDefMeta::default();
+            }
+            continue;
+        }
+        if current_name.is_some() {
+            if line == "}" {
+                if let Some(name) = current_name.take() {
+                    out.insert(name, std::mem::take(&mut current_meta));
+                }
+                continue;
+            }
+            if let Some((k, v)) = line.split_once(':') {
+                let key = k.trim();
+                let val = v.trim();
+                match key {
+                    "model" => current_meta.model = extract_quoted(val),
+                    "exterior_model" => current_meta.exterior_model = extract_quoted(val),
+                    "variant" => current_meta.variant = Some(unquote_token(val)),
+                    "look" => current_meta.look = Some(unquote_token(val)),
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+fn strip_line_comment(line: &str) -> &str {
+    let bytes = line.as_bytes();
+    let mut in_quotes = false;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'"' {
+            in_quotes = !in_quotes;
+        } else if !in_quotes {
+            if bytes[i] == b'#' {
+                return &line[..i];
+            }
+            if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+                return &line[..i];
+            }
+        }
+        i += 1;
+    }
+    line
+}
+
+fn extract_quoted(val: &str) -> Option<String> {
+    let first = val.find('"')?;
+    let rest = &val[first + 1..];
+    let second = rest.find('"')?;
+    Some(rest[..second].to_owned())
+}
+
+fn unquote_token(val: &str) -> String {
+    val.trim().trim_matches('"').to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_accessory_def_with_hex_float_and_variant_look() {
+        let sii = r#"
+SiiNunit
+{
+accessory_paint_job_data : test.volvo.fh16.paint_job
+{
+    airbrush: true
+    flipflake: true
+    alternate_uvset: true
+    paint_job_mask: "/vehicle/truck/upgrade/paintjob/acme.tobj"
+    base_color: (&3c809d49, 0.25, 0.75)
+    flip_color: (0.1, 0.2, 0.3)
+    flake_color: (0.8, 0.9, 1.0)
+    mask_r_color: (1, 0, 0)
+    exterior_model: "/vehicle/truck/volvo_fh16_2012/truck.pmd"
+    variant: chs_4x2
+    look: default
+}
+}
+"#;
+        let meta = parse_accessory_def_meta(sii);
+        assert_eq!(
+            meta.exterior_model.as_deref(),
+            Some("/vehicle/truck/volvo_fh16_2012/truck.pmd")
+        );
+        assert_eq!(meta.variant.as_deref(), Some("chs_4x2"));
+        assert_eq!(meta.look.as_deref(), Some("default"));
+        let paint = meta.paint.expect("paint parsed");
+        assert!(paint.is_airbrush);
+        assert!(paint.is_flipflake);
+        assert!(paint.use_alternate_uvset);
+        assert_eq!(
+            paint.paint_job_mask_path.as_deref(),
+            Some("/vehicle/truck/upgrade/paintjob/acme.tobj")
+        );
+        assert_eq!(paint.base_color[0].to_bits(), 0x3c80_9d49);
+    }
+
+    #[test]
+    fn parses_hookup_units_into_lookup_table() {
+        let sui = r#"
+accessory_hookup_data : smalllight7.addon_hookup
+{
+    model: "/vehicle/truck/upgrade/smalllight/smalllight_07.pmd"
+    variant: default
+    look: default
+}
+
+accessory_hookup_data : bibendum.addon_hookup
+{
+    model: "/vehicle/truck/upgrade/r_grill/bibendum.pmd"
+}
+"#;
+        let mut map = HashMap::new();
+        parse_hookup_units_into(sui, &mut map);
+        assert_eq!(map.len(), 2);
+        assert_eq!(
+            map.get("smalllight7.addon_hookup")
+                .and_then(|m| m.model.as_deref()),
+            Some("/vehicle/truck/upgrade/smalllight/smalllight_07.pmd")
+        );
+        assert_eq!(
+            map.get("bibendum.addon_hookup")
+                .and_then(|m| m.model.as_deref()),
+            Some("/vehicle/truck/upgrade/r_grill/bibendum.pmd")
+        );
+    }
+
+    #[test]
+    #[ignore = "requires local ETS2 installation and quicksave; run with --ignored --nocapture"]
+    fn live_ets2_assembles_quicksave_truck_with_community_snippets_and_renders_png() {
+        let install = scs_archive::detect_ets2_installation().expect("detect ETS2");
+        let mut vfs = ScsVfs::from_installation_lazy(&install);
+
+        let docs = sii_codec::default_ets2_documents_dir().expect("ETS2 docs dir");
+        let src_game = docs
+            .join("profiles")
+            .join("2F4149524C494E45532F2F")
+            .join("save")
+            .join("quicksave")
+            .join("game.sii");
+        assert!(src_game.is_file(), "live quicksave/game.sii missing");
+
+        // Work strictly on an in-memory/temp copy — NEVER touch live quicksave.
+        let temp = tempfile::tempdir().expect("tempdir");
+        let copy_game = temp.path().join("game.sii");
+        std::fs::copy(&src_game, &copy_game).expect("copy quicksave");
+
+        let mut doc = sii_codec::SiiDocument::open_file(&copy_game).expect("open save copy");
+        let garage = doc.extract_garage().expect("extract garage");
+        let target_id = garage
+            .assigned_truck_id
+            .clone()
+            .unwrap_or_else(|| garage.trucks[0].unit_id.clone());
+
+        let snippet_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../.project_docs/samples/community_snippets.sii");
+        let snippet_text = std::fs::read_to_string(&snippet_path).expect("read snippets");
+        let _ = doc
+            .import_snippet(&target_id, &snippet_text)
+            .expect("import snippets");
+        let garage_after = doc.extract_garage().expect("extract updated garage");
+        let truck = garage_after
+            .trucks
+            .iter()
+            .find(|t| t.unit_id == target_id)
+            .expect("find target truck");
+
+        let mut renderer = SceneRenderer::new(1280, 720).expect("init DX12 renderer");
+        let mut assembler = VehicleAssembler::new();
+        let report = assembler
+            .assemble_vehicle(&mut renderer, &mut vfs, truck)
+            .expect("assemble live truck");
+
+        println!(
+            "Assembled live truck {}: parts={} hookups={} draw_calls={} locators={} elapsed={:.2}ms missing={}",
+            report.vehicle_id,
+            report.mounted_parts,
+            report.mounted_hookups,
+            report.draw_calls,
+            report.locator_count,
+            report.elapsed_ms,
+            report.missing_assets.len()
+        );
+        assert!(report.mounted_parts > 5);
+        assert!(report.draw_calls > 10);
+
+        // Verify <50ms cached cross-truck part swap (DAF b_grill).
+        let daf_bgrill = truck
+            .accessories
+            .iter()
+            .find(|a| a.data_path.contains("daf.xf_euro6") && a.slot_category == "b_grill")
+            .expect("DAF b_grill from community snippets");
+        let swap_report = assembler
+            .replace_accessory(&mut renderer, &mut vfs, &daf_bgrill.unit_id, daf_bgrill)
+            .expect("cached replace_accessory");
+        println!(
+            "Cached DAF b_grill swap: draw_calls={} hookups={} elapsed={:.2}ms",
+            swap_report.draw_calls_added, swap_report.hookups_mounted, swap_report.elapsed_ms
+        );
+        assert!(swap_report.elapsed_ms < 50.0);
+
+        // Render offscreen verification PNG from front-left 3/4 view for visual inspection.
+        renderer.set_camera_preset(crate::CameraPreset::Isometric);
+        renderer.frame_bounds(
+            Vec3::from_array(report.bbox_min),
+            Vec3::from_array(report.bbox_max),
+        );
+        let scratch_png = std::env::var("ETS2_PHASE3_OUT_PNG")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| std::env::temp_dir().join("ets2_phase3_truck.png"));
+        if let Some(parent) = scratch_png.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        renderer.render_to_png(&scratch_png).expect("render_to_png");
+        assert!(std::fs::metadata(&scratch_png).expect("png meta").len() > 2000);
+        println!("Saved verification PNG: {}", scratch_png.display());
+    }
+}

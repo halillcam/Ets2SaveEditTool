@@ -18,6 +18,13 @@ class ViewportState extends Equatable {
     this.width = 0,
     this.height = 0,
     this.metrics,
+    this.sceneStats,
+    this.cameraMode = ViewportCameraMode.exterior,
+    this.activePreset = ViewportCameraPreset.isometric,
+    this.showLocators = false,
+    this.isSceneBusy = false,
+    this.lastAssemblyReport,
+    this.lastPartMountReport,
     this.errorMessage,
   });
 
@@ -26,6 +33,13 @@ class ViewportState extends Equatable {
   final int width;
   final int height;
   final ViewportMetrics? metrics;
+  final ViewportSceneStats? sceneStats;
+  final ViewportCameraMode cameraMode;
+  final ViewportCameraPreset activePreset;
+  final bool showLocators;
+  final bool isSceneBusy;
+  final ViewportAssemblyReport? lastAssemblyReport;
+  final ViewportPartMountReport? lastPartMountReport;
   final String? errorMessage;
 
   ViewportState copyWith({
@@ -34,8 +48,16 @@ class ViewportState extends Equatable {
     int? width,
     int? height,
     ViewportMetrics? metrics,
+    ViewportSceneStats? sceneStats,
+    ViewportCameraMode? cameraMode,
+    ViewportCameraPreset? activePreset,
+    bool? showLocators,
+    bool? isSceneBusy,
+    ViewportAssemblyReport? lastAssemblyReport,
+    ViewportPartMountReport? lastPartMountReport,
     String? errorMessage,
     bool clearError = false,
+    bool clearSceneReports = false,
   }) {
     return ViewportState(
       status: status ?? this.status,
@@ -43,6 +65,17 @@ class ViewportState extends Equatable {
       width: width ?? this.width,
       height: height ?? this.height,
       metrics: metrics ?? this.metrics,
+      sceneStats: sceneStats ?? this.sceneStats,
+      cameraMode: cameraMode ?? this.cameraMode,
+      activePreset: activePreset ?? this.activePreset,
+      showLocators: showLocators ?? this.showLocators,
+      isSceneBusy: isSceneBusy ?? this.isSceneBusy,
+      lastAssemblyReport: clearSceneReports
+          ? null
+          : (lastAssemblyReport ?? this.lastAssemblyReport),
+      lastPartMountReport: clearSceneReports
+          ? null
+          : (lastPartMountReport ?? this.lastPartMountReport),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
@@ -54,6 +87,13 @@ class ViewportState extends Equatable {
         width,
         height,
         metrics,
+        sceneStats,
+        cameraMode,
+        activePreset,
+        showLocators,
+        isSceneBusy,
+        lastAssemblyReport,
+        lastPartMountReport,
         errorMessage,
       ];
 }

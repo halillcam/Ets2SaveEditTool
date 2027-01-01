@@ -3,6 +3,7 @@
 pub mod cache_db;
 pub mod cityhash;
 pub mod error;
+pub mod gdeflate;
 pub mod hashfs;
 pub mod indexer;
 pub mod presets;

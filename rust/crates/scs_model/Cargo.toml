@@ -5,4 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+glam.workspace = true
+scs_archive = { path = "../scs_archive" }
 thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

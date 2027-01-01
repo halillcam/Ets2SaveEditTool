@@ -6,9 +6,9 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `session_mutex`
+// These functions are ignored because they are not marked as `pub`: `ensure_session_vfs`, `from_parts`, `open_lazy_vfs`, `parse_rgb_opt`, `session_mutex`, `to_accessory_summary`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ViewportSession`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Initializes the DX12 `wgpu` renderer, registers the zero-copy Flutter texture,
 /// renders the first frame, and returns the Flutter external texture ID.
@@ -47,6 +47,83 @@ void zoomCamera({required double scrollDelta}) =>
 /// Restores default orbit camera framing.
 void resetCamera() => RustLib.instance.api.crateApiViewportResetCamera();
 
+/// Jumps the viewport camera to a named preset (`front`, `rear`, `left`, `right`, `top`, `isometric`, `interior`).
+void setCameraPreset({required ViewportCameraPresetDto preset}) =>
+    RustLib.instance.api.crateApiViewportSetCameraPreset(preset: preset);
+
+/// Switches between exterior orbit inspection and interior cabin camera mode.
+void setCameraMode({required ViewportCameraModeDto mode}) =>
+    RustLib.instance.api.crateApiViewportSetCameraMode(mode: mode);
+
+/// Enables or disables the 3D locator gizmo overlay.
+void setShowLocators({required bool show_}) =>
+    RustLib.instance.api.crateApiViewportSetShowLocators(show_: show_);
+
+/// Returns current scene geometry, locator overlay, and CPU/GPU LRU cache telemetry.
+ViewportSceneStatsDto getViewportSceneStats() =>
+    RustLib.instance.api.crateApiViewportGetViewportSceneStats();
+
+/// Mounts the lazy ETS2 archive VFS for 3D model/material loading and returns mounted archive count.
+int configureViewportAssets({String? ets2Dir, String? modsDir}) =>
+    RustLib.instance.api.crateApiViewportConfigureViewportAssets(
+      ets2Dir: ets2Dir,
+      modsDir: modsDir,
+    );
+
+/// Reads a save file (read-only), selects `vehicle_unit_id` (or active truck), and assembles it in 3D.
+ViewportAssemblyReportDto loadVehicleFromSave({
+  required String gameSiiPath,
+  String? vehicleUnitId,
+  String? ets2Dir,
+  String? modsDir,
+}) => RustLib.instance.api.crateApiViewportLoadVehicleFromSave(
+  gameSiiPath: gameSiiPath,
+  vehicleUnitId: vehicleUnitId,
+  ets2Dir: ets2Dir,
+  modsDir: modsDir,
+);
+
+/// Incrementally mounts an accessory (including cross-truck/hybrid parts and hookups) into the live scene.
+ViewportPartMountReportDto mountViewportAccessory({
+  required ViewportAccessoryInputDto accessory,
+}) => RustLib.instance.api.crateApiViewportMountViewportAccessory(
+  accessory: accessory,
+);
+
+/// Incrementally replaces `old_unit_id` with `new_accessory` in the live scene.
+ViewportPartMountReportDto replaceViewportAccessory({
+  required String oldUnitId,
+  required ViewportAccessoryInputDto newAccessory,
+}) => RustLib.instance.api.crateApiViewportReplaceViewportAccessory(
+  oldUnitId: oldUnitId,
+  newAccessory: newAccessory,
+);
+
+/// Removes all draw items belonging to `unit_id` from the live scene and returns removed draw call count.
+int removeViewportAccessory({required String unitId}) => RustLib.instance.api
+    .crateApiViewportRemoveViewportAccessory(unitId: unitId);
+
+/// Updates `eut2.truckpaint` colors and optional company/mask paint job in-place.
+void updateViewportPaint({required ViewportPaintUpdateDto request}) =>
+    RustLib.instance.api.crateApiViewportUpdateViewportPaint(request: request);
+
+/// Updates accessory-level `paint_color` tint on a mounted part and returns updated draw item count.
+int updateViewportAccessoryTint({
+  required String unitId,
+  Float32List? paintColor,
+}) => RustLib.instance.api.crateApiViewportUpdateViewportAccessoryTint(
+  unitId: unitId,
+  paintColor: paintColor,
+);
+
+/// Clears the loaded ETS2 vehicle back to the fallback procedural silhouette.
+void clearViewportScene() =>
+    RustLib.instance.api.crateApiViewportClearViewportScene();
+
+/// Flushes CPU and GPU LRU asset caches and evicts lazily opened archive handles.
+void clearViewportCaches() =>
+    RustLib.instance.api.crateApiViewportClearViewportCaches();
+
 /// Renders the next frame, notifies Flutter's compositor, and returns telemetry.
 ViewportMetricsDto tickViewportFrame() =>
     RustLib.instance.api.crateApiViewportTickViewportFrame();
@@ -54,6 +131,126 @@ ViewportMetricsDto tickViewportFrame() =>
 /// Releases native GPU resources and unregisters the Flutter external texture.
 void disposeViewport() =>
     RustLib.instance.api.crateApiViewportDisposeViewport();
+
+/// Accessory descriptor passed from Flutter for live `<50ms` viewport mount/replace.
+class ViewportAccessoryInputDto {
+  final String unitId;
+  final String slotCategory;
+  final String dataPath;
+  final bool isInterior;
+  final Float32List? paintColor;
+  final List<ViewportHookupInputDto> slots;
+
+  const ViewportAccessoryInputDto({
+    required this.unitId,
+    required this.slotCategory,
+    required this.dataPath,
+    required this.isInterior,
+    this.paintColor,
+    required this.slots,
+  });
+
+  @override
+  int get hashCode =>
+      unitId.hashCode ^
+      slotCategory.hashCode ^
+      dataPath.hashCode ^
+      isInterior.hashCode ^
+      paintColor.hashCode ^
+      slots.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ViewportAccessoryInputDto &&
+          runtimeType == other.runtimeType &&
+          unitId == other.unitId &&
+          slotCategory == other.slotCategory &&
+          dataPath == other.dataPath &&
+          isInterior == other.isInterior &&
+          paintColor == other.paintColor &&
+          slots == other.slots;
+}
+
+/// Summary returned after assembling a vehicle from a save file.
+class ViewportAssemblyReportDto {
+  final String vehicleId;
+  final int mountedParts;
+  final int mountedHookups;
+  final int drawCalls;
+  final int locatorCount;
+  final List<String> missingAssets;
+  final double elapsedMs;
+
+  const ViewportAssemblyReportDto({
+    required this.vehicleId,
+    required this.mountedParts,
+    required this.mountedHookups,
+    required this.drawCalls,
+    required this.locatorCount,
+    required this.missingAssets,
+    required this.elapsedMs,
+  });
+
+  @override
+  int get hashCode =>
+      vehicleId.hashCode ^
+      mountedParts.hashCode ^
+      mountedHookups.hashCode ^
+      drawCalls.hashCode ^
+      locatorCount.hashCode ^
+      missingAssets.hashCode ^
+      elapsedMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ViewportAssemblyReportDto &&
+          runtimeType == other.runtimeType &&
+          vehicleId == other.vehicleId &&
+          mountedParts == other.mountedParts &&
+          mountedHookups == other.mountedHookups &&
+          drawCalls == other.drawCalls &&
+          locatorCount == other.locatorCount &&
+          missingAssets == other.missingAssets &&
+          elapsedMs == other.elapsedMs;
+}
+
+/// Exterior vs interior cabin camera mode mirrored to Dart.
+enum ViewportCameraModeDto { exterior, interior }
+
+/// Quick camera preset mirrored to Dart.
+enum ViewportCameraPresetDto {
+  front,
+  rear,
+  left,
+  right,
+  top,
+  isometric,
+  interior,
+}
+
+/// One `slot_name -> slot_hookup` attachment pair for live viewport preview.
+class ViewportHookupInputDto {
+  final String slotName;
+  final String slotHookup;
+
+  const ViewportHookupInputDto({
+    required this.slotName,
+    required this.slotHookup,
+  });
+
+  @override
+  int get hashCode => slotName.hashCode ^ slotHookup.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ViewportHookupInputDto &&
+          runtimeType == other.runtimeType &&
+          slotName == other.slotName &&
+          slotHookup == other.slotHookup;
+}
 
 /// Frame timing and hardware metadata mirrored to Dart.
 class ViewportMetricsDto {
@@ -97,4 +294,188 @@ class ViewportMetricsDto {
           height == other.height &&
           backendName == other.backendName &&
           adapterName == other.adapterName;
+}
+
+/// Live `eut2.truckpaint` color/mask update request.
+class ViewportPaintUpdateDto {
+  final String? paintDataPath;
+  final Float32List? baseColor;
+  final Float32List? flipColor;
+  final Float32List? flakeColor;
+  final Float32List? maskRColor;
+  final Float32List? maskGColor;
+  final Float32List? maskBColor;
+
+  const ViewportPaintUpdateDto({
+    this.paintDataPath,
+    this.baseColor,
+    this.flipColor,
+    this.flakeColor,
+    this.maskRColor,
+    this.maskGColor,
+    this.maskBColor,
+  });
+
+  @override
+  int get hashCode =>
+      paintDataPath.hashCode ^
+      baseColor.hashCode ^
+      flipColor.hashCode ^
+      flakeColor.hashCode ^
+      maskRColor.hashCode ^
+      maskGColor.hashCode ^
+      maskBColor.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ViewportPaintUpdateDto &&
+          runtimeType == other.runtimeType &&
+          paintDataPath == other.paintDataPath &&
+          baseColor == other.baseColor &&
+          flipColor == other.flipColor &&
+          flakeColor == other.flakeColor &&
+          maskRColor == other.maskRColor &&
+          maskGColor == other.maskGColor &&
+          maskBColor == other.maskBColor;
+}
+
+/// Summary returned after incrementally mounting or replacing an accessory.
+class ViewportPartMountReportDto {
+  final String partId;
+  final String slotCategory;
+  final int drawCallsAdded;
+  final int hookupsMounted;
+  final double elapsedMs;
+
+  const ViewportPartMountReportDto({
+    required this.partId,
+    required this.slotCategory,
+    required this.drawCallsAdded,
+    required this.hookupsMounted,
+    required this.elapsedMs,
+  });
+
+  @override
+  int get hashCode =>
+      partId.hashCode ^
+      slotCategory.hashCode ^
+      drawCallsAdded.hashCode ^
+      hookupsMounted.hashCode ^
+      elapsedMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ViewportPartMountReportDto &&
+          runtimeType == other.runtimeType &&
+          partId == other.partId &&
+          slotCategory == other.slotCategory &&
+          drawCallsAdded == other.drawCallsAdded &&
+          hookupsMounted == other.hookupsMounted &&
+          elapsedMs == other.elapsedMs;
+}
+
+/// Scene geometry, locator overlay, and CPU/GPU LRU cache telemetry.
+class ViewportSceneStatsDto {
+  final bool hasLoadedVehicle;
+  final int partCount;
+  final int drawCallCount;
+  final int triangleCount;
+  final int locatorCount;
+  final bool showLocators;
+  final ViewportCameraModeDto cameraMode;
+  final int gpuTextureCount;
+  final BigInt gpuTextureBytes;
+  final BigInt gpuTextureBudgetBytes;
+  final int gpuMeshCount;
+  final BigInt gpuMeshBytes;
+  final BigInt gpuMeshBudgetBytes;
+  final BigInt gpuCacheHits;
+  final BigInt gpuCacheMisses;
+  final BigInt gpuCacheEvictions;
+  final bool bcCompressionSupported;
+  final BigInt cpuCacheBytes;
+  final BigInt cpuCacheHits;
+  final BigInt cpuCacheMisses;
+  final BigInt cpuCacheEvictions;
+  final int hookupDefsIndexed;
+
+  const ViewportSceneStatsDto({
+    required this.hasLoadedVehicle,
+    required this.partCount,
+    required this.drawCallCount,
+    required this.triangleCount,
+    required this.locatorCount,
+    required this.showLocators,
+    required this.cameraMode,
+    required this.gpuTextureCount,
+    required this.gpuTextureBytes,
+    required this.gpuTextureBudgetBytes,
+    required this.gpuMeshCount,
+    required this.gpuMeshBytes,
+    required this.gpuMeshBudgetBytes,
+    required this.gpuCacheHits,
+    required this.gpuCacheMisses,
+    required this.gpuCacheEvictions,
+    required this.bcCompressionSupported,
+    required this.cpuCacheBytes,
+    required this.cpuCacheHits,
+    required this.cpuCacheMisses,
+    required this.cpuCacheEvictions,
+    required this.hookupDefsIndexed,
+  });
+
+  @override
+  int get hashCode =>
+      hasLoadedVehicle.hashCode ^
+      partCount.hashCode ^
+      drawCallCount.hashCode ^
+      triangleCount.hashCode ^
+      locatorCount.hashCode ^
+      showLocators.hashCode ^
+      cameraMode.hashCode ^
+      gpuTextureCount.hashCode ^
+      gpuTextureBytes.hashCode ^
+      gpuTextureBudgetBytes.hashCode ^
+      gpuMeshCount.hashCode ^
+      gpuMeshBytes.hashCode ^
+      gpuMeshBudgetBytes.hashCode ^
+      gpuCacheHits.hashCode ^
+      gpuCacheMisses.hashCode ^
+      gpuCacheEvictions.hashCode ^
+      bcCompressionSupported.hashCode ^
+      cpuCacheBytes.hashCode ^
+      cpuCacheHits.hashCode ^
+      cpuCacheMisses.hashCode ^
+      cpuCacheEvictions.hashCode ^
+      hookupDefsIndexed.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ViewportSceneStatsDto &&
+          runtimeType == other.runtimeType &&
+          hasLoadedVehicle == other.hasLoadedVehicle &&
+          partCount == other.partCount &&
+          drawCallCount == other.drawCallCount &&
+          triangleCount == other.triangleCount &&
+          locatorCount == other.locatorCount &&
+          showLocators == other.showLocators &&
+          cameraMode == other.cameraMode &&
+          gpuTextureCount == other.gpuTextureCount &&
+          gpuTextureBytes == other.gpuTextureBytes &&
+          gpuTextureBudgetBytes == other.gpuTextureBudgetBytes &&
+          gpuMeshCount == other.gpuMeshCount &&
+          gpuMeshBytes == other.gpuMeshBytes &&
+          gpuMeshBudgetBytes == other.gpuMeshBudgetBytes &&
+          gpuCacheHits == other.gpuCacheHits &&
+          gpuCacheMisses == other.gpuCacheMisses &&
+          gpuCacheEvictions == other.gpuCacheEvictions &&
+          bcCompressionSupported == other.bcCompressionSupported &&
+          cpuCacheBytes == other.cpuCacheBytes &&
+          cpuCacheHits == other.cpuCacheHits &&
+          cpuCacheMisses == other.cpuCacheMisses &&
+          cpuCacheEvictions == other.cpuCacheEvictions &&
+          hookupDefsIndexed == other.hookupDefsIndexed;
 }

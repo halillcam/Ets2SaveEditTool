@@ -7,6 +7,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'bridge/frb_generated.dart';
 import 'core/constants/app_strings.dart';
 import 'core/theme/app_theme.dart';
+import 'features/profile/data/bridge_profile_repository.dart';
 import 'features/viewport/cubit/viewport_cubit.dart';
 import 'features/viewport/data/bridge_viewport_repository.dart';
 import 'features/viewport/presentation/pages/viewport_poc_page.dart';
@@ -35,6 +36,7 @@ class Ets2SaveEditorApp extends StatelessWidget {
       home: BlocProvider(
         create: (_) => ViewportCubit(
           repository: const BridgeViewportRepository(),
+          profileRepository: const BridgeProfileRepository(),
         ),
         child: const ViewportPocPage(),
       ),

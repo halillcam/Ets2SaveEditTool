@@ -5,6 +5,7 @@
 //! into a legacy-shared `ID3D11Texture2D`, and exposes its DXGI shared handle to
 //! Flutter's external texture registrar with zero CPU readback.
 
+use std::collections::VecDeque;
 use std::ffi::c_void;
 
 use windows::Win32::Foundation::{CloseHandle, GENERIC_ALL, HANDLE};
@@ -28,6 +29,14 @@ use windows_core::Interface;
 
 use crate::error::RendererError;
 
+const RETIREMENT_FRAME_DELAY: u8 = 2;
+const MAX_RETIRED_SURFACES: usize = 6;
+
+struct RetiredSurface {
+    _textures: SharedTextureSet,
+    frames_remaining: u8,
+}
+
 /// Owns the D3D12/D3D11 bridge resources backing Flutter's external texture.
 pub struct DxgiSharedSurface {
     d3d12_device: ID3D12Device,
@@ -37,11 +46,8 @@ pub struct DxgiSharedSurface {
     d3d12_fence: ID3D12Fence,
     d3d11_sync: Option<(ID3D11DeviceContext4, ID3D11Fence)>,
     fence_value: u64,
-    wgpu_texture: wgpu::Texture,
-    wgpu_view: wgpu::TextureView,
-    bridge_d3d11: ID3D11Texture2D,
-    flutter_d3d11: ID3D11Texture2D,
-    shared_handle: *mut c_void,
+    active: SharedTextureSet,
+    retired_surfaces: VecDeque<RetiredSurface>,
     width: u32,
     height: u32,
 }
@@ -63,7 +69,7 @@ impl DxgiSharedSurface {
         let (d3d12_device, d3d12_queue) = extract_d3d12_handles(device, queue)?;
         let (d3d11_device, d3d11_context) = create_matching_d3d11_device(&d3d12_device)?;
         let (d3d12_fence, d3d11_sync) = create_shared_fence(&d3d12_device, &d3d11_device)?;
-        let textures = allocate_shared_textures(device, &d3d12_device, &d3d11_device, width, height)?;
+        let active = allocate_shared_textures(device, &d3d12_device, &d3d11_device, width, height)?;
 
         Ok(Self {
             d3d12_device,
@@ -73,11 +79,8 @@ impl DxgiSharedSurface {
             d3d12_fence,
             d3d11_sync,
             fence_value: 0,
-            wgpu_texture: textures.wgpu_texture,
-            wgpu_view: textures.wgpu_view,
-            bridge_d3d11: textures.bridge_d3d11,
-            flutter_d3d11: textures.flutter_d3d11,
-            shared_handle: textures.shared_handle,
+            active,
+            retired_surfaces: VecDeque::with_capacity(MAX_RETIRED_SURFACES),
             width,
             height,
         })
@@ -85,6 +88,9 @@ impl DxgiSharedSurface {
 
     /// Recreates only the resolution-dependent shared textures while keeping
     /// the D3D11 device and shared fence alive.
+    ///
+    /// Previous textures are moved into a 2-frame retirement queue so Flutter's
+    /// raster thread can finish sampling the old DXGI handle safely before drop.
     pub fn resize(
         &mut self,
         device: &wgpu::Device,
@@ -95,37 +101,50 @@ impl DxgiSharedSurface {
             return Ok(());
         }
 
-        // Ensure in-flight DX12/D3D11 work completes before dropping textures.
+        // Flush pending D3D11 work so the previous handle remains valid until retired.
         // SAFETY: Immediate context belongs to the valid D3D11 device owned by `self`.
         unsafe { self.d3d11_context.Flush() };
-        let _ = device.poll(wgpu::PollType::wait_indefinitely());
 
-        let textures =
+        let new_textures =
             allocate_shared_textures(device, &self.d3d12_device, &self.d3d11_device, width, height)?;
 
-        self.wgpu_texture = textures.wgpu_texture;
-        self.wgpu_view = textures.wgpu_view;
-        self.bridge_d3d11 = textures.bridge_d3d11;
-        self.flutter_d3d11 = textures.flutter_d3d11;
-        self.shared_handle = textures.shared_handle;
+        let old_textures = std::mem::replace(&mut self.active, new_textures);
+        self.retired_surfaces.push_back(RetiredSurface {
+            _textures: old_textures,
+            frames_remaining: RETIREMENT_FRAME_DELAY,
+        });
+
+        // Bound VRAM growth during high-frequency window drag resizes.
+        if self.retired_surfaces.len() > MAX_RETIRED_SURFACES {
+            let _ = device.poll(wgpu::PollType::wait_indefinitely());
+            while self.retired_surfaces.len() > MAX_RETIRED_SURFACES {
+                self.retired_surfaces.pop_front();
+            }
+        }
+
         self.width = width;
         self.height = height;
         Ok(())
     }
 
+    /// Returns the number of previously resized surfaces still awaiting retirement.
+    pub fn retired_surface_count(&self) -> usize {
+        self.retired_surfaces.len()
+    }
+
     /// Returns the `wgpu::Texture` used as the frame render target.
     pub fn wgpu_texture(&self) -> &wgpu::Texture {
-        &self.wgpu_texture
+        &self.active.wgpu_texture
     }
 
     /// Returns the render target view for the current frame.
     pub fn wgpu_view(&self) -> &wgpu::TextureView {
-        &self.wgpu_view
+        &self.active.wgpu_view
     }
 
     /// Returns the legacy DXGI shared handle consumed by Flutter's texture registrar.
     pub fn shared_handle(&self) -> *mut c_void {
-        self.shared_handle
+        self.active.shared_handle
     }
 
     /// Synchronizes the completed DX12 render pass with D3D11 on the GPU and
@@ -158,10 +177,25 @@ impl DxgiSharedSurface {
         // SAFETY: Both textures are valid D3D11 resources of identical size and format.
         unsafe {
             self.d3d11_context
-                .CopyResource(&self.flutter_d3d11, &self.bridge_d3d11);
+                .CopyResource(&self.active.flutter_d3d11, &self.active.bridge_d3d11);
             self.d3d11_context.Flush();
         }
+
+        self.advance_retirement_queue();
         Ok(())
+    }
+
+    fn advance_retirement_queue(&mut self) {
+        for entry in &mut self.retired_surfaces {
+            entry.frames_remaining = entry.frames_remaining.saturating_sub(1);
+        }
+        while let Some(front) = self.retired_surfaces.front() {
+            if front.frames_remaining == 0 {
+                self.retired_surfaces.pop_front();
+            } else {
+                break;
+            }
+        }
     }
 }
 

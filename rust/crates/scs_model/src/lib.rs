@@ -1,13 +1,14 @@
-//! Native PMD/PMG/MAT/TOBJ/DDS parser and locator assembly engine (Phase 3).
+//! Native PMD/PMG/MAT/TOBJ/DDS parser, GPU texture decoder, and LRU asset cache (Phase 3).
 
-use thiserror::Error;
+pub mod cache;
+pub mod dds;
+pub mod error;
+pub mod mat;
+pub mod pmd;
+pub mod pmg;
+pub mod tobj;
 
-/// Errors produced when parsing SCS 3D model, material, or texture assets.
-#[derive(Debug, Error)]
-pub enum ModelError {
-    #[error("feature not implemented yet: {0}")]
-    NotImplemented(&'static str),
-}
+pub use error::ModelError;
 
 /// Asset extensions handled by the native model loader.
 pub const SUPPORTED_EXTENSIONS: [&str; 5] = ["pmd", "pmg", "mat", "tobj", "dds"];

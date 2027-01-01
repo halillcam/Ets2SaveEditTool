@@ -66,7 +66,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -101515164;
+  int get rustContentHash => -142349518;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -104,7 +104,16 @@ abstract class RustLibApi extends BaseApi {
     required bool forceRebuild,
   });
 
+  void crateApiViewportClearViewportCaches();
+
+  void crateApiViewportClearViewportScene();
+
   Future<void> crateApiSaveCloseSaveSessionApi({required String sessionId});
+
+  int crateApiViewportConfigureViewportAssets({
+    String? ets2Dir,
+    String? modsDir,
+  });
 
   Future<BackupEntryDto> crateApiSaveCreateBackupApi({
     required String saveDir,
@@ -144,6 +153,8 @@ abstract class RustLibApi extends BaseApi {
     String? cachePath,
   });
 
+  ViewportSceneStatsDto crateApiViewportGetViewportSceneStats();
+
   Future<SnippetImportResultDto> crateApiSaveImportSnippetApi({
     required String sessionId,
     required String vehicleId,
@@ -177,6 +188,17 @@ abstract class RustLibApi extends BaseApi {
     String? presetsDir,
   });
 
+  ViewportAssemblyReportDto crateApiViewportLoadVehicleFromSave({
+    required String gameSiiPath,
+    String? vehicleUnitId,
+    String? ets2Dir,
+    String? modsDir,
+  });
+
+  ViewportPartMountReportDto crateApiViewportMountViewportAccessory({
+    required ViewportAccessoryInputDto accessory,
+  });
+
   Future<SaveSessionDto> crateApiSaveOpenSaveApi({required String gameSiiPath});
 
   void crateApiViewportOrbitCamera({
@@ -204,6 +226,13 @@ abstract class RustLibApi extends BaseApi {
     required String accessoryId,
   });
 
+  int crateApiViewportRemoveViewportAccessory({required String unitId});
+
+  ViewportPartMountReportDto crateApiViewportReplaceViewportAccessory({
+    required String oldUnitId,
+    required ViewportAccessoryInputDto newAccessory,
+  });
+
   void crateApiViewportResetCamera();
 
   void crateApiViewportResizeViewport({
@@ -218,6 +247,14 @@ abstract class RustLibApi extends BaseApi {
     required String profileId,
     required String saveId,
   });
+
+  void crateApiViewportSetCameraMode({required ViewportCameraModeDto mode});
+
+  void crateApiViewportSetCameraPreset({
+    required ViewportCameraPresetDto preset,
+  });
+
+  void crateApiViewportSetShowLocators({required bool show_});
 
   ViewportMetricsDto crateApiViewportTickViewportFrame();
 
@@ -247,6 +284,15 @@ abstract class RustLibApi extends BaseApi {
     RgbColorDto? maskRColor,
     RgbColorDto? maskGColor,
     RgbColorDto? maskBColor,
+  });
+
+  int crateApiViewportUpdateViewportAccessoryTint({
+    required String unitId,
+    Float32List? paintColor,
+  });
+
+  void crateApiViewportUpdateViewportPaint({
+    required ViewportPaintUpdateDto request,
   });
 
   Future<Ets2InstallationDto> crateApiCatalogValidateEts2DirectoryApi({
@@ -420,6 +466,50 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  void crateApiViewportClearViewportCaches() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiViewportClearViewportCachesConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiViewportClearViewportCachesConstMeta =>
+      const TaskConstMeta(debugName: "clear_viewport_caches", argNames: []);
+
+  @override
+  void crateApiViewportClearViewportScene() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiViewportClearViewportSceneConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiViewportClearViewportSceneConstMeta =>
+      const TaskConstMeta(debugName: "clear_viewport_scene", argNames: []);
+
+  @override
   Future<void> crateApiSaveCloseSaveSessionApi({required String sessionId}) {
     return handler.executeNormal(
       NormalTask(
@@ -429,7 +519,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 6,
             port: port_,
           );
         },
@@ -448,6 +538,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "close_save_session_api",
         argNames: ["sessionId"],
+      );
+
+  @override
+  int crateApiViewportConfigureViewportAssets({
+    String? ets2Dir,
+    String? modsDir,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(ets2Dir, serializer);
+          sse_encode_opt_String(modsDir, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiViewportConfigureViewportAssetsConstMeta,
+        argValues: [ets2Dir, modsDir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiViewportConfigureViewportAssetsConstMeta =>
+      const TaskConstMeta(
+        debugName: "configure_viewport_assets",
+        argNames: ["ets2Dir", "modsDir"],
       );
 
   @override
@@ -470,7 +590,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 8,
             port: port_,
           );
         },
@@ -500,7 +620,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 9,
             port: port_,
           );
         },
@@ -527,7 +647,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -559,7 +679,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 11,
             port: port_,
           );
         },
@@ -596,7 +716,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 12,
             port: port_,
           );
         },
@@ -631,7 +751,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 13,
             port: port_,
           );
         },
@@ -666,7 +786,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 14,
             port: port_,
           );
         },
@@ -699,7 +819,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 15,
             port: port_,
           );
         },
@@ -721,6 +841,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  ViewportSceneStatsDto crateApiViewportGetViewportSceneStats() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_viewport_scene_stats_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiViewportGetViewportSceneStatsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiViewportGetViewportSceneStatsConstMeta =>
+      const TaskConstMeta(debugName: "get_viewport_scene_stats", argNames: []);
+
+  @override
   Future<SnippetImportResultDto> crateApiSaveImportSnippetApi({
     required String sessionId,
     required String vehicleId,
@@ -736,7 +878,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 17,
             port: port_,
           );
         },
@@ -770,7 +912,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_i_64(engineHandle, serializer);
           sse_encode_u_32(width, serializer);
           sse_encode_u_32(height, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_i_64,
@@ -805,7 +947,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 19,
             port: port_,
           );
         },
@@ -839,7 +981,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 20,
             port: port_,
           );
         },
@@ -870,7 +1012,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 21,
             port: port_,
           );
         },
@@ -903,7 +1045,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 22,
             port: port_,
           );
         },
@@ -936,7 +1078,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 23,
             port: port_,
           );
         },
@@ -958,6 +1100,71 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  ViewportAssemblyReportDto crateApiViewportLoadVehicleFromSave({
+    required String gameSiiPath,
+    String? vehicleUnitId,
+    String? ets2Dir,
+    String? modsDir,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(gameSiiPath, serializer);
+          sse_encode_opt_String(vehicleUnitId, serializer);
+          sse_encode_opt_String(ets2Dir, serializer);
+          sse_encode_opt_String(modsDir, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_viewport_assembly_report_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiViewportLoadVehicleFromSaveConstMeta,
+        argValues: [gameSiiPath, vehicleUnitId, ets2Dir, modsDir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiViewportLoadVehicleFromSaveConstMeta =>
+      const TaskConstMeta(
+        debugName: "load_vehicle_from_save",
+        argNames: ["gameSiiPath", "vehicleUnitId", "ets2Dir", "modsDir"],
+      );
+
+  @override
+  ViewportPartMountReportDto crateApiViewportMountViewportAccessory({
+    required ViewportAccessoryInputDto accessory,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_viewport_accessory_input_dto(
+            accessory,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_viewport_part_mount_report_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiViewportMountViewportAccessoryConstMeta,
+        argValues: [accessory],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiViewportMountViewportAccessoryConstMeta =>
+      const TaskConstMeta(
+        debugName: "mount_viewport_accessory",
+        argNames: ["accessory"],
+      );
+
+  @override
   Future<SaveSessionDto> crateApiSaveOpenSaveApi({
     required String gameSiiPath,
   }) {
@@ -969,7 +1176,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 26,
             port: port_,
           );
         },
@@ -1000,7 +1207,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_f_32(deltaX, serializer);
           sse_encode_f_32(deltaY, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1030,7 +1237,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_f_32(deltaX, serializer);
           sse_encode_f_32(deltaY, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1062,7 +1269,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 29,
             port: port_,
           );
         },
@@ -1095,7 +1302,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 30,
             port: port_,
           );
         },
@@ -1132,7 +1339,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 31,
             port: port_,
           );
         },
@@ -1154,12 +1361,71 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  int crateApiViewportRemoveViewportAccessory({required String unitId}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(unitId, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiViewportRemoveViewportAccessoryConstMeta,
+        argValues: [unitId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiViewportRemoveViewportAccessoryConstMeta =>
+      const TaskConstMeta(
+        debugName: "remove_viewport_accessory",
+        argNames: ["unitId"],
+      );
+
+  @override
+  ViewportPartMountReportDto crateApiViewportReplaceViewportAccessory({
+    required String oldUnitId,
+    required ViewportAccessoryInputDto newAccessory,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(oldUnitId, serializer);
+          sse_encode_box_autoadd_viewport_accessory_input_dto(
+            newAccessory,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_viewport_part_mount_report_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiViewportReplaceViewportAccessoryConstMeta,
+        argValues: [oldUnitId, newAccessory],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiViewportReplaceViewportAccessoryConstMeta =>
+      const TaskConstMeta(
+        debugName: "replace_viewport_accessory",
+        argNames: ["oldUnitId", "newAccessory"],
+      );
+
+  @override
   void crateApiViewportResetCamera() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1186,7 +1452,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(width, serializer);
           sse_encode_u_32(height, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1225,7 +1491,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 28,
+            funcId: 36,
             port: port_,
           );
         },
@@ -1253,12 +1519,83 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  void crateApiViewportSetCameraMode({required ViewportCameraModeDto mode}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_viewport_camera_mode_dto(mode, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiViewportSetCameraModeConstMeta,
+        argValues: [mode],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiViewportSetCameraModeConstMeta =>
+      const TaskConstMeta(debugName: "set_camera_mode", argNames: ["mode"]);
+
+  @override
+  void crateApiViewportSetCameraPreset({
+    required ViewportCameraPresetDto preset,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_viewport_camera_preset_dto(preset, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiViewportSetCameraPresetConstMeta,
+        argValues: [preset],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiViewportSetCameraPresetConstMeta =>
+      const TaskConstMeta(debugName: "set_camera_preset", argNames: ["preset"]);
+
+  @override
+  void crateApiViewportSetShowLocators({required bool show_}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_bool(show_, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiViewportSetShowLocatorsConstMeta,
+        argValues: [show_],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiViewportSetShowLocatorsConstMeta =>
+      const TaskConstMeta(debugName: "set_show_locators", argNames: ["show_"]);
+
+  @override
   ViewportMetricsDto crateApiViewportTickViewportFrame() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_viewport_metrics_dto,
@@ -1286,7 +1623,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 30,
+            funcId: 41,
             port: port_,
           );
         },
@@ -1335,7 +1672,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 31,
+            funcId: 42,
             port: port_,
           );
         },
@@ -1404,7 +1741,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 32,
+            funcId: 43,
             port: port_,
           );
         },
@@ -1446,6 +1783,64 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  int crateApiViewportUpdateViewportAccessoryTint({
+    required String unitId,
+    Float32List? paintColor,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(unitId, serializer);
+          sse_encode_opt_list_prim_f_32_strict(paintColor, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiViewportUpdateViewportAccessoryTintConstMeta,
+        argValues: [unitId, paintColor],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiViewportUpdateViewportAccessoryTintConstMeta =>
+      const TaskConstMeta(
+        debugName: "update_viewport_accessory_tint",
+        argNames: ["unitId", "paintColor"],
+      );
+
+  @override
+  void crateApiViewportUpdateViewportPaint({
+    required ViewportPaintUpdateDto request,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_viewport_paint_update_dto(request, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiViewportUpdateViewportPaintConstMeta,
+        argValues: [request],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiViewportUpdateViewportPaintConstMeta =>
+      const TaskConstMeta(
+        debugName: "update_viewport_paint",
+        argNames: ["request"],
+      );
+
+  @override
   Future<Ets2InstallationDto> crateApiCatalogValidateEts2DirectoryApi({
     required String path,
     String? modsDir,
@@ -1459,7 +1854,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 33,
+            funcId: 46,
             port: port_,
           );
         },
@@ -1492,7 +1887,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 34,
+            funcId: 47,
             port: port_,
           );
         },
@@ -1520,7 +1915,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_f_32(scrollDelta, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1661,6 +2056,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BigInt dco_decode_box_autoadd_u_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_u_64(raw);
+  }
+
+  @protected
+  ViewportAccessoryInputDto dco_decode_box_autoadd_viewport_accessory_input_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_viewport_accessory_input_dto(raw);
+  }
+
+  @protected
+  ViewportPaintUpdateDto dco_decode_box_autoadd_viewport_paint_update_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_viewport_paint_update_dto(raw);
   }
 
   @protected
@@ -1950,6 +2361,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Float32List dco_decode_list_prim_f_32_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as Float32List;
+  }
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
@@ -1977,6 +2394,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<VehicleSummaryDto> dco_decode_list_vehicle_summary_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_vehicle_summary_dto).toList();
+  }
+
+  @protected
+  List<ViewportHookupInputDto> dco_decode_list_viewport_hookup_input_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_viewport_hookup_input_dto)
+        .toList();
   }
 
   @protected
@@ -2013,6 +2440,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_u_64(raw);
+  }
+
+  @protected
+  Float32List? dco_decode_opt_list_prim_f_32_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_prim_f_32_strict(raw);
   }
 
   @protected
@@ -2240,6 +2673,67 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ViewportAccessoryInputDto dco_decode_viewport_accessory_input_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return ViewportAccessoryInputDto(
+      unitId: dco_decode_String(arr[0]),
+      slotCategory: dco_decode_String(arr[1]),
+      dataPath: dco_decode_String(arr[2]),
+      isInterior: dco_decode_bool(arr[3]),
+      paintColor: dco_decode_opt_list_prim_f_32_strict(arr[4]),
+      slots: dco_decode_list_viewport_hookup_input_dto(arr[5]),
+    );
+  }
+
+  @protected
+  ViewportAssemblyReportDto dco_decode_viewport_assembly_report_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return ViewportAssemblyReportDto(
+      vehicleId: dco_decode_String(arr[0]),
+      mountedParts: dco_decode_u_32(arr[1]),
+      mountedHookups: dco_decode_u_32(arr[2]),
+      drawCalls: dco_decode_u_32(arr[3]),
+      locatorCount: dco_decode_u_32(arr[4]),
+      missingAssets: dco_decode_list_String(arr[5]),
+      elapsedMs: dco_decode_f_64(arr[6]),
+    );
+  }
+
+  @protected
+  ViewportCameraModeDto dco_decode_viewport_camera_mode_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ViewportCameraModeDto.values[raw as int];
+  }
+
+  @protected
+  ViewportCameraPresetDto dco_decode_viewport_camera_preset_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ViewportCameraPresetDto.values[raw as int];
+  }
+
+  @protected
+  ViewportHookupInputDto dco_decode_viewport_hookup_input_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return ViewportHookupInputDto(
+      slotName: dco_decode_String(arr[0]),
+      slotHookup: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
   ViewportMetricsDto dco_decode_viewport_metrics_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -2253,6 +2747,72 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       height: dco_decode_u_32(arr[4]),
       backendName: dco_decode_String(arr[5]),
       adapterName: dco_decode_String(arr[6]),
+    );
+  }
+
+  @protected
+  ViewportPaintUpdateDto dco_decode_viewport_paint_update_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return ViewportPaintUpdateDto(
+      paintDataPath: dco_decode_opt_String(arr[0]),
+      baseColor: dco_decode_opt_list_prim_f_32_strict(arr[1]),
+      flipColor: dco_decode_opt_list_prim_f_32_strict(arr[2]),
+      flakeColor: dco_decode_opt_list_prim_f_32_strict(arr[3]),
+      maskRColor: dco_decode_opt_list_prim_f_32_strict(arr[4]),
+      maskGColor: dco_decode_opt_list_prim_f_32_strict(arr[5]),
+      maskBColor: dco_decode_opt_list_prim_f_32_strict(arr[6]),
+    );
+  }
+
+  @protected
+  ViewportPartMountReportDto dco_decode_viewport_part_mount_report_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return ViewportPartMountReportDto(
+      partId: dco_decode_String(arr[0]),
+      slotCategory: dco_decode_String(arr[1]),
+      drawCallsAdded: dco_decode_u_32(arr[2]),
+      hookupsMounted: dco_decode_u_32(arr[3]),
+      elapsedMs: dco_decode_f_64(arr[4]),
+    );
+  }
+
+  @protected
+  ViewportSceneStatsDto dco_decode_viewport_scene_stats_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 22)
+      throw Exception('unexpected arr length: expect 22 but see ${arr.length}');
+    return ViewportSceneStatsDto(
+      hasLoadedVehicle: dco_decode_bool(arr[0]),
+      partCount: dco_decode_u_32(arr[1]),
+      drawCallCount: dco_decode_u_32(arr[2]),
+      triangleCount: dco_decode_u_32(arr[3]),
+      locatorCount: dco_decode_u_32(arr[4]),
+      showLocators: dco_decode_bool(arr[5]),
+      cameraMode: dco_decode_viewport_camera_mode_dto(arr[6]),
+      gpuTextureCount: dco_decode_u_32(arr[7]),
+      gpuTextureBytes: dco_decode_u_64(arr[8]),
+      gpuTextureBudgetBytes: dco_decode_u_64(arr[9]),
+      gpuMeshCount: dco_decode_u_32(arr[10]),
+      gpuMeshBytes: dco_decode_u_64(arr[11]),
+      gpuMeshBudgetBytes: dco_decode_u_64(arr[12]),
+      gpuCacheHits: dco_decode_u_64(arr[13]),
+      gpuCacheMisses: dco_decode_u_64(arr[14]),
+      gpuCacheEvictions: dco_decode_u_64(arr[15]),
+      bcCompressionSupported: dco_decode_bool(arr[16]),
+      cpuCacheBytes: dco_decode_u_64(arr[17]),
+      cpuCacheHits: dco_decode_u_64(arr[18]),
+      cpuCacheMisses: dco_decode_u_64(arr[19]),
+      cpuCacheEvictions: dco_decode_u_64(arr[20]),
+      hookupDefsIndexed: dco_decode_u_32(arr[21]),
     );
   }
 
@@ -2417,6 +2977,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_u_64(deserializer));
+  }
+
+  @protected
+  ViewportAccessoryInputDto sse_decode_box_autoadd_viewport_accessory_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_viewport_accessory_input_dto(deserializer));
+  }
+
+  @protected
+  ViewportPaintUpdateDto sse_decode_box_autoadd_viewport_paint_update_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_viewport_paint_update_dto(deserializer));
   }
 
   @protected
@@ -2839,6 +3415,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Float32List sse_decode_list_prim_f_32_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getFloat32List(len_);
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
@@ -2897,6 +3480,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <VehicleSummaryDto>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_vehicle_summary_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<ViewportHookupInputDto> sse_decode_list_viewport_hookup_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <ViewportHookupInputDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_viewport_hookup_input_dto(deserializer));
     }
     return ans_;
   }
@@ -2966,6 +3563,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_u_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  Float32List? sse_decode_opt_list_prim_f_32_strict(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_prim_f_32_strict(deserializer));
     } else {
       return null;
     }
@@ -3242,6 +3852,81 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ViewportAccessoryInputDto sse_decode_viewport_accessory_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_unitId = sse_decode_String(deserializer);
+    var var_slotCategory = sse_decode_String(deserializer);
+    var var_dataPath = sse_decode_String(deserializer);
+    var var_isInterior = sse_decode_bool(deserializer);
+    var var_paintColor = sse_decode_opt_list_prim_f_32_strict(deserializer);
+    var var_slots = sse_decode_list_viewport_hookup_input_dto(deserializer);
+    return ViewportAccessoryInputDto(
+      unitId: var_unitId,
+      slotCategory: var_slotCategory,
+      dataPath: var_dataPath,
+      isInterior: var_isInterior,
+      paintColor: var_paintColor,
+      slots: var_slots,
+    );
+  }
+
+  @protected
+  ViewportAssemblyReportDto sse_decode_viewport_assembly_report_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_vehicleId = sse_decode_String(deserializer);
+    var var_mountedParts = sse_decode_u_32(deserializer);
+    var var_mountedHookups = sse_decode_u_32(deserializer);
+    var var_drawCalls = sse_decode_u_32(deserializer);
+    var var_locatorCount = sse_decode_u_32(deserializer);
+    var var_missingAssets = sse_decode_list_String(deserializer);
+    var var_elapsedMs = sse_decode_f_64(deserializer);
+    return ViewportAssemblyReportDto(
+      vehicleId: var_vehicleId,
+      mountedParts: var_mountedParts,
+      mountedHookups: var_mountedHookups,
+      drawCalls: var_drawCalls,
+      locatorCount: var_locatorCount,
+      missingAssets: var_missingAssets,
+      elapsedMs: var_elapsedMs,
+    );
+  }
+
+  @protected
+  ViewportCameraModeDto sse_decode_viewport_camera_mode_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return ViewportCameraModeDto.values[inner];
+  }
+
+  @protected
+  ViewportCameraPresetDto sse_decode_viewport_camera_preset_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return ViewportCameraPresetDto.values[inner];
+  }
+
+  @protected
+  ViewportHookupInputDto sse_decode_viewport_hookup_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_slotName = sse_decode_String(deserializer);
+    var var_slotHookup = sse_decode_String(deserializer);
+    return ViewportHookupInputDto(
+      slotName: var_slotName,
+      slotHookup: var_slotHookup,
+    );
+  }
+
+  @protected
   ViewportMetricsDto sse_decode_viewport_metrics_dto(
     SseDeserializer deserializer,
   ) {
@@ -3261,6 +3946,101 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       height: var_height,
       backendName: var_backendName,
       adapterName: var_adapterName,
+    );
+  }
+
+  @protected
+  ViewportPaintUpdateDto sse_decode_viewport_paint_update_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_paintDataPath = sse_decode_opt_String(deserializer);
+    var var_baseColor = sse_decode_opt_list_prim_f_32_strict(deserializer);
+    var var_flipColor = sse_decode_opt_list_prim_f_32_strict(deserializer);
+    var var_flakeColor = sse_decode_opt_list_prim_f_32_strict(deserializer);
+    var var_maskRColor = sse_decode_opt_list_prim_f_32_strict(deserializer);
+    var var_maskGColor = sse_decode_opt_list_prim_f_32_strict(deserializer);
+    var var_maskBColor = sse_decode_opt_list_prim_f_32_strict(deserializer);
+    return ViewportPaintUpdateDto(
+      paintDataPath: var_paintDataPath,
+      baseColor: var_baseColor,
+      flipColor: var_flipColor,
+      flakeColor: var_flakeColor,
+      maskRColor: var_maskRColor,
+      maskGColor: var_maskGColor,
+      maskBColor: var_maskBColor,
+    );
+  }
+
+  @protected
+  ViewportPartMountReportDto sse_decode_viewport_part_mount_report_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_partId = sse_decode_String(deserializer);
+    var var_slotCategory = sse_decode_String(deserializer);
+    var var_drawCallsAdded = sse_decode_u_32(deserializer);
+    var var_hookupsMounted = sse_decode_u_32(deserializer);
+    var var_elapsedMs = sse_decode_f_64(deserializer);
+    return ViewportPartMountReportDto(
+      partId: var_partId,
+      slotCategory: var_slotCategory,
+      drawCallsAdded: var_drawCallsAdded,
+      hookupsMounted: var_hookupsMounted,
+      elapsedMs: var_elapsedMs,
+    );
+  }
+
+  @protected
+  ViewportSceneStatsDto sse_decode_viewport_scene_stats_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_hasLoadedVehicle = sse_decode_bool(deserializer);
+    var var_partCount = sse_decode_u_32(deserializer);
+    var var_drawCallCount = sse_decode_u_32(deserializer);
+    var var_triangleCount = sse_decode_u_32(deserializer);
+    var var_locatorCount = sse_decode_u_32(deserializer);
+    var var_showLocators = sse_decode_bool(deserializer);
+    var var_cameraMode = sse_decode_viewport_camera_mode_dto(deserializer);
+    var var_gpuTextureCount = sse_decode_u_32(deserializer);
+    var var_gpuTextureBytes = sse_decode_u_64(deserializer);
+    var var_gpuTextureBudgetBytes = sse_decode_u_64(deserializer);
+    var var_gpuMeshCount = sse_decode_u_32(deserializer);
+    var var_gpuMeshBytes = sse_decode_u_64(deserializer);
+    var var_gpuMeshBudgetBytes = sse_decode_u_64(deserializer);
+    var var_gpuCacheHits = sse_decode_u_64(deserializer);
+    var var_gpuCacheMisses = sse_decode_u_64(deserializer);
+    var var_gpuCacheEvictions = sse_decode_u_64(deserializer);
+    var var_bcCompressionSupported = sse_decode_bool(deserializer);
+    var var_cpuCacheBytes = sse_decode_u_64(deserializer);
+    var var_cpuCacheHits = sse_decode_u_64(deserializer);
+    var var_cpuCacheMisses = sse_decode_u_64(deserializer);
+    var var_cpuCacheEvictions = sse_decode_u_64(deserializer);
+    var var_hookupDefsIndexed = sse_decode_u_32(deserializer);
+    return ViewportSceneStatsDto(
+      hasLoadedVehicle: var_hasLoadedVehicle,
+      partCount: var_partCount,
+      drawCallCount: var_drawCallCount,
+      triangleCount: var_triangleCount,
+      locatorCount: var_locatorCount,
+      showLocators: var_showLocators,
+      cameraMode: var_cameraMode,
+      gpuTextureCount: var_gpuTextureCount,
+      gpuTextureBytes: var_gpuTextureBytes,
+      gpuTextureBudgetBytes: var_gpuTextureBudgetBytes,
+      gpuMeshCount: var_gpuMeshCount,
+      gpuMeshBytes: var_gpuMeshBytes,
+      gpuMeshBudgetBytes: var_gpuMeshBudgetBytes,
+      gpuCacheHits: var_gpuCacheHits,
+      gpuCacheMisses: var_gpuCacheMisses,
+      gpuCacheEvictions: var_gpuCacheEvictions,
+      bcCompressionSupported: var_bcCompressionSupported,
+      cpuCacheBytes: var_cpuCacheBytes,
+      cpuCacheHits: var_cpuCacheHits,
+      cpuCacheMisses: var_cpuCacheMisses,
+      cpuCacheEvictions: var_cpuCacheEvictions,
+      hookupDefsIndexed: var_hookupDefsIndexed,
     );
   }
 
@@ -3407,6 +4187,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_viewport_accessory_input_dto(
+    ViewportAccessoryInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_viewport_accessory_input_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_viewport_paint_update_dto(
+    ViewportPaintUpdateDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_viewport_paint_update_dto(self, serializer);
   }
 
   @protected
@@ -3717,6 +4515,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_prim_f_32_strict(
+    Float32List self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putFloat32List(self);
+  }
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
@@ -3771,6 +4579,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_vehicle_summary_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_viewport_hookup_input_dto(
+    List<ViewportHookupInputDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_viewport_hookup_input_dto(item, serializer);
     }
   }
 
@@ -3840,6 +4660,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_u_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_list_prim_f_32_strict(
+    Float32List? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_prim_f_32_strict(self, serializer);
     }
   }
 
@@ -4045,6 +4878,63 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_viewport_accessory_input_dto(
+    ViewportAccessoryInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.unitId, serializer);
+    sse_encode_String(self.slotCategory, serializer);
+    sse_encode_String(self.dataPath, serializer);
+    sse_encode_bool(self.isInterior, serializer);
+    sse_encode_opt_list_prim_f_32_strict(self.paintColor, serializer);
+    sse_encode_list_viewport_hookup_input_dto(self.slots, serializer);
+  }
+
+  @protected
+  void sse_encode_viewport_assembly_report_dto(
+    ViewportAssemblyReportDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.vehicleId, serializer);
+    sse_encode_u_32(self.mountedParts, serializer);
+    sse_encode_u_32(self.mountedHookups, serializer);
+    sse_encode_u_32(self.drawCalls, serializer);
+    sse_encode_u_32(self.locatorCount, serializer);
+    sse_encode_list_String(self.missingAssets, serializer);
+    sse_encode_f_64(self.elapsedMs, serializer);
+  }
+
+  @protected
+  void sse_encode_viewport_camera_mode_dto(
+    ViewportCameraModeDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_viewport_camera_preset_dto(
+    ViewportCameraPresetDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_viewport_hookup_input_dto(
+    ViewportHookupInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.slotName, serializer);
+    sse_encode_String(self.slotHookup, serializer);
+  }
+
+  @protected
   void sse_encode_viewport_metrics_dto(
     ViewportMetricsDto self,
     SseSerializer serializer,
@@ -4057,5 +4947,63 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.height, serializer);
     sse_encode_String(self.backendName, serializer);
     sse_encode_String(self.adapterName, serializer);
+  }
+
+  @protected
+  void sse_encode_viewport_paint_update_dto(
+    ViewportPaintUpdateDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.paintDataPath, serializer);
+    sse_encode_opt_list_prim_f_32_strict(self.baseColor, serializer);
+    sse_encode_opt_list_prim_f_32_strict(self.flipColor, serializer);
+    sse_encode_opt_list_prim_f_32_strict(self.flakeColor, serializer);
+    sse_encode_opt_list_prim_f_32_strict(self.maskRColor, serializer);
+    sse_encode_opt_list_prim_f_32_strict(self.maskGColor, serializer);
+    sse_encode_opt_list_prim_f_32_strict(self.maskBColor, serializer);
+  }
+
+  @protected
+  void sse_encode_viewport_part_mount_report_dto(
+    ViewportPartMountReportDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.partId, serializer);
+    sse_encode_String(self.slotCategory, serializer);
+    sse_encode_u_32(self.drawCallsAdded, serializer);
+    sse_encode_u_32(self.hookupsMounted, serializer);
+    sse_encode_f_64(self.elapsedMs, serializer);
+  }
+
+  @protected
+  void sse_encode_viewport_scene_stats_dto(
+    ViewportSceneStatsDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.hasLoadedVehicle, serializer);
+    sse_encode_u_32(self.partCount, serializer);
+    sse_encode_u_32(self.drawCallCount, serializer);
+    sse_encode_u_32(self.triangleCount, serializer);
+    sse_encode_u_32(self.locatorCount, serializer);
+    sse_encode_bool(self.showLocators, serializer);
+    sse_encode_viewport_camera_mode_dto(self.cameraMode, serializer);
+    sse_encode_u_32(self.gpuTextureCount, serializer);
+    sse_encode_u_64(self.gpuTextureBytes, serializer);
+    sse_encode_u_64(self.gpuTextureBudgetBytes, serializer);
+    sse_encode_u_32(self.gpuMeshCount, serializer);
+    sse_encode_u_64(self.gpuMeshBytes, serializer);
+    sse_encode_u_64(self.gpuMeshBudgetBytes, serializer);
+    sse_encode_u_64(self.gpuCacheHits, serializer);
+    sse_encode_u_64(self.gpuCacheMisses, serializer);
+    sse_encode_u_64(self.gpuCacheEvictions, serializer);
+    sse_encode_bool(self.bcCompressionSupported, serializer);
+    sse_encode_u_64(self.cpuCacheBytes, serializer);
+    sse_encode_u_64(self.cpuCacheHits, serializer);
+    sse_encode_u_64(self.cpuCacheMisses, serializer);
+    sse_encode_u_64(self.cpuCacheEvictions, serializer);
+    sse_encode_u_32(self.hookupDefsIndexed, serializer);
   }
 }

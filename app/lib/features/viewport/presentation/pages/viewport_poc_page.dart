@@ -6,13 +6,14 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../cubit/viewport_cubit.dart';
 import '../../cubit/viewport_state.dart';
+import '../widgets/viewport_camera_toolbar.dart';
 import '../widgets/viewport_controls_hint.dart';
 import '../widgets/viewport_gesture_layer.dart';
 import '../widgets/viewport_metrics_bar.dart';
 import '../widgets/viewport_status_view.dart';
 import '../widgets/viewport_texture_view.dart';
 
-/// Minimal Phase 0 technical proof-of-concept page hosting the 3D texture.
+/// Minimal technical proof-of-concept page hosting the 3D texture.
 class ViewportPocPage extends StatelessWidget {
   const ViewportPocPage({super.key});
 
@@ -95,14 +96,32 @@ class _ReadyViewportStack extends StatelessWidget {
             child: ViewportMetricsBar(
               textureId: textureId,
               metrics: state.metrics,
+              sceneStats: state.sceneStats,
               onResetCamera: cubit.resetCamera,
             ),
           ),
         ),
-        const Positioned(
+        Positioned(
           bottom: AppSpacing.md,
           left: AppSpacing.md,
-          child: ViewportControlsHint(),
+          right: AppSpacing.md,
+          child: Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const ViewportControlsHint(),
+              ViewportCameraToolbar(
+                activePreset: state.activePreset,
+                cameraMode: state.cameraMode,
+                showLocators: state.showLocators,
+                onSelectPreset: cubit.setCameraPreset,
+                onToggleCameraMode: cubit.toggleCameraMode,
+                onToggleLocators: cubit.toggleLocators,
+              ),
+            ],
+          ),
         ),
       ],
     );

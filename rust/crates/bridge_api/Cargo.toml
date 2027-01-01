@@ -17,5 +17,8 @@ scs_archive = { path = "../scs_archive" }
 sii_codec = { path = "../sii_codec" }
 thiserror.workspace = true
 
+[dev-dependencies]
+tempfile = "3"
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

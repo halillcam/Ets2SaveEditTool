@@ -1,6 +1,7 @@
-//! Procedural 3D test geometry (shaded cab-over truck silhouette) and ground grid.
+//! Procedural 3D test geometry (shaded cab-over truck silhouette), ground grid, and locator gizmos.
 
 use bytemuck::{Pod, Zeroable};
+use glam::{Mat4, Vec3};
 
 /// Vertex format for shaded solid geometry.
 #[repr(C)]
@@ -97,6 +98,51 @@ pub fn build_ground_grid(half_extent: i32, step: f32) -> Vec<LineVertex> {
         vertices.push(LineVertex {
             position: [max_coord, 0.0, coord],
             color: x_color,
+        });
+    }
+
+    vertices
+}
+
+/// Builds 3D RGB axis gizmo line segments for a list of world-space locator transforms.
+pub fn build_locator_gizmos(transforms: &[Mat4], axis_length: f32) -> Vec<LineVertex> {
+    let mut vertices = Vec::with_capacity(transforms.len() * 6);
+    let len = axis_length.max(0.02);
+
+    for transform in transforms {
+        let origin = transform.transform_point3(Vec3::ZERO);
+        let x_end = transform.transform_point3(Vec3::X * len);
+        let y_end = transform.transform_point3(Vec3::Y * len);
+        let z_end = transform.transform_point3(Vec3::Z * len);
+
+        // X axis (red)
+        vertices.push(LineVertex {
+            position: origin.to_array(),
+            color: [0.95, 0.25, 0.25],
+        });
+        vertices.push(LineVertex {
+            position: x_end.to_array(),
+            color: [0.95, 0.25, 0.25],
+        });
+
+        // Y axis (green)
+        vertices.push(LineVertex {
+            position: origin.to_array(),
+            color: [0.25, 0.92, 0.35],
+        });
+        vertices.push(LineVertex {
+            position: y_end.to_array(),
+            color: [0.25, 0.92, 0.35],
+        });
+
+        // Z axis (cyan-blue)
+        vertices.push(LineVertex {
+            position: origin.to_array(),
+            color: [0.25, 0.65, 0.98],
+        });
+        vertices.push(LineVertex {
+            position: z_end.to_array(),
+            color: [0.25, 0.65, 0.98],
         });
     }
 

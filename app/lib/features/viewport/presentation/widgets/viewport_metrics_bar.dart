@@ -7,17 +7,19 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../data/viewport_repository.dart';
 
-/// Compact telemetry strip shown at the top of the Phase 0 PoC viewport.
+/// Compact telemetry strip shown at the top of the technical PoC viewport.
 class ViewportMetricsBar extends StatelessWidget {
   const ViewportMetricsBar({
     super.key,
     required this.textureId,
     required this.metrics,
+    this.sceneStats,
     required this.onResetCamera,
   });
 
   final int? textureId;
   final ViewportMetrics? metrics;
+  final ViewportSceneStats? sceneStats;
   final VoidCallback onResetCamera;
 
   @override
@@ -72,6 +74,25 @@ class ViewportMetricsBar extends StatelessWidget {
             _MetricTag(
               label: metrics!.adapterName,
               color: AppColors.textMuted,
+              textTheme: textTheme,
+            ),
+          ],
+          if (sceneStats != null) ...[
+            _MetricTag(
+              label: AppStrings.formatSceneCounts(
+                sceneStats!.partCount,
+                sceneStats!.drawCallCount,
+                sceneStats!.locatorCount,
+              ),
+              color: AppColors.textPrimary,
+              textTheme: textTheme,
+            ),
+            _MetricTag(
+              label: AppStrings.formatCacheMemory(
+                sceneStats!.totalGpuBytes,
+                sceneStats!.cpuCacheBytes,
+              ),
+              color: AppColors.textSecondary,
               textTheme: textTheme,
             ),
           ],
