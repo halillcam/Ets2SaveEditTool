@@ -763,31 +763,35 @@ pub fn build_material_uniform_ex(
         ShaderKind::DifSpec => {
             if is_rubber_tire {
                 (
-                    [0.05, 0.05, 0.05],
-                    6.0,
-                    [0.03, 0.03, 0.03],
-                    0.03,
-                    [0.90, 0.0, 1.0, 0.0],
+                    [0.24, 0.25, 0.27],
+                    16.0,
+                    [0.22, 0.23, 0.26],
+                    0.18,
+                    [0.72, 0.0, 1.0, 0.0],
                 )
             } else if is_metal_hint {
                 (
                     [
-                        mat.specular[0].clamp(0.45, 0.95),
-                        mat.specular[1].clamp(0.45, 0.95),
-                        mat.specular[2].clamp(0.45, 0.95),
+                        mat.specular[0].clamp(0.65, 1.0),
+                        mat.specular[1].clamp(0.65, 1.0),
+                        mat.specular[2].clamp(0.65, 1.0),
                     ],
-                    mat.shininess.clamp(64.0, 140.0),
-                    clamp_env(mat.env_factor, 0.85),
-                    mat.reflection.clamp(0.45, 0.90),
-                    [0.20, 0.86, 1.0, 0.15],
+                    mat.shininess.clamp(68.0, 148.0),
+                    [
+                        mat.env_factor[0].clamp(0.65, 1.0),
+                        mat.env_factor[1].clamp(0.65, 1.0),
+                        mat.env_factor[2].clamp(0.65, 1.0),
+                    ],
+                    mat.reflection.clamp(0.68, 0.96),
+                    [0.22, 0.65, 1.0, 0.25],
                 )
             } else {
-                let rough = (1.0 - (mat.shininess.clamp(4.0, 128.0) / 140.0)).clamp(0.36, 0.84);
+                let rough = (1.0 - (mat.shininess.clamp(4.0, 128.0) / 140.0)).clamp(0.34, 0.78);
                 (
-                    clamp_env(mat.specular, 0.70),
+                    clamp_env(mat.specular, 0.72),
                     mat.shininess.clamp(8.0, 96.0),
-                    clamp_env(mat.env_factor, 0.48),
-                    mat.reflection.clamp(0.0, 0.45),
+                    clamp_env(mat.env_factor, 0.50),
+                    mat.reflection.clamp(0.08, 0.48),
                     [rough, 0.04, 1.0, 0.0],
                 )
             }
@@ -1054,7 +1058,7 @@ mod tests {
         );
 
         assert_eq!(tire_kind, ShaderKind::DifSpec);
-        assert!(tire_u.pbr_params[0] >= 0.85, "tire must be matte rough");
+        assert!(tire_u.pbr_params[0] >= 0.70, "tire must be matte rough");
         assert!(tire_u.pbr_params[1] <= 0.1, "tire must be non-metallic");
         assert_eq!(rim_kind, ShaderKind::Chrome);
         assert!(rim_u.pbr_params[0] <= 0.18, "chrome rim must be glossy");

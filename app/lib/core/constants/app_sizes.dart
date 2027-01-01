@@ -54,6 +54,9 @@ abstract final class AppSizes {
   static const double fleetThumbHeight = 112;
   static const double swatchSm = 16;
   static const double swatchBarHeight = 24;
+  static const double catalogIconWidth = 64;
+  static const double catalogIconHeight = 36;
+  static const double companyIconSize = 30;
   static const double progressBarHeight = 8;
   static const double searchFieldMaxWidth = 340;
   static const double statusMaxWidth = 420;

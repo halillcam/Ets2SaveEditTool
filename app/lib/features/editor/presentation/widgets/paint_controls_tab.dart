@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
@@ -9,6 +11,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../catalog/data/catalog_models.dart';
 import '../../../garage/data/garage_models.dart';
 import '../../../shell/presentation/widgets/cad_primitives.dart';
+import 'catalog_icon_thumbnail.dart';
 
 /// Paint & Company Skins tab controlling base/flip/flake, 3-channel masks,
 /// company skins, and per-accessory tint.
@@ -17,6 +20,7 @@ class PaintControlsTab extends StatefulWidget {
     super.key,
     required this.selectedAccessory,
     required this.companies,
+    this.loadIconPng,
     required this.onApplyPaint,
     required this.onApplyCompanySkin,
     required this.onApplyAccessoryTint,
@@ -25,6 +29,7 @@ class PaintControlsTab extends StatefulWidget {
 
   final AccessorySummary? selectedAccessory;
   final List<CompanyInfo> companies;
+  final Future<Uint8List?> Function(String iconName)? loadIconPng;
   final void Function({
     required RgbColor baseColor,
     required RgbColor flipColor,
@@ -186,11 +191,23 @@ class _PaintControlsTabState extends State<PaintControlsTab> {
                 radius: AppSizes.radiusSm,
                 child: Row(
                   children: [
+                    CatalogIconThumbnail(
+                      iconName: company.trailerLook != null &&
+                              company.trailerLook!.isNotEmpty
+                          ? 'company/${company.trailerLook}'
+                          : 'company/${company.companyId}',
+                      slotCategory: 'company_paint',
+                      loadIconPng: widget.loadIconPng,
+                      width: AppSizes.companyIconSize,
+                      height: AppSizes.companyIconSize,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
-                        company.name.isNotEmpty
-                            ? company.name
-                            : company.companyId,
+                        AppStrings.formatCatalogName(
+                          company.name,
+                          fallbackUnitName: company.companyId,
+                        ),
                         style: AppTypography.bodySm.copyWith(
                           color: AppColors.onSurface,
                         ),

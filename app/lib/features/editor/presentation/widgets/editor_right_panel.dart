@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
@@ -35,6 +37,7 @@ class EditorRightPanel extends StatelessWidget {
     this.editingHookupLayerLabel,
     this.editingHookupSlotName,
     this.hasAttachedHookup = false,
+    this.loadIconPng,
     required this.canExportPreset,
     required this.onSelectTab,
     required this.onSelectMode,
@@ -65,6 +68,7 @@ class EditorRightPanel extends StatelessWidget {
   final String? editingHookupLayerLabel;
   final String? editingHookupSlotName;
   final bool hasAttachedHookup;
+  final Future<Uint8List?> Function(String iconName)? loadIconPng;
   final bool canExportPreset;
   final ValueChanged<EditorInspectorTab> onSelectTab;
   final ValueChanged<EditorMode> onSelectMode;
@@ -222,6 +226,7 @@ class EditorRightPanel extends StatelessWidget {
                   editingHookupLayerLabel: editingHookupLayerLabel,
                   editingHookupSlotName: editingHookupSlotName,
                   hasAttachedHookup: hasAttachedHookup,
+                  loadIconPng: loadIconPng,
                   onSearchSubmitted: onSearchSubmitted,
                   onClearSlot: onClearSlot,
                   onSelectBrand: onSelectBrand,
@@ -235,6 +240,7 @@ class EditorRightPanel extends StatelessWidget {
               EditorInspectorTab.paint => PaintControlsTab(
                   selectedAccessory: selectedAccessory,
                   companies: catalogState.companies,
+                  loadIconPng: loadIconPng,
                   onApplyPaint: onApplyPaint,
                   onApplyCompanySkin: onApplyCompanySkin,
                   onApplyAccessoryTint: onApplyAccessoryTint,

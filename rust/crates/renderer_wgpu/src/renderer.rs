@@ -28,9 +28,9 @@ use crate::dx12_shared::DxgiSharedSurface;
 const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth24Plus;
 const CLEAR_COLOR: wgpu::Color = wgpu::Color {
-    r: 0.045,
-    g: 0.055,
-    b: 0.072,
+    r: 0.22,
+    g: 0.245,
+    b: 0.28,
     a: 1.0,
 };
 
@@ -109,6 +109,7 @@ pub struct SceneRenderer {
     backend_name: String,
     adapter_name: String,
     camera: OrbitCamera,
+    backdrop_pipeline: wgpu::RenderPipeline,
     solid_pipeline: wgpu::RenderPipeline,
     line_pipeline: wgpu::RenderPipeline,
     shadow_pipeline: wgpu::RenderPipeline,
@@ -271,6 +272,7 @@ impl SceneRenderer {
             immediate_size: 0,
         });
 
+        let backdrop_pipeline = create_backdrop_pipeline(&device, &poc_shader);
         let solid_pipeline = create_solid_pipeline(&device, &poc_pipeline_layout, &poc_shader);
         let line_pipeline = create_line_pipeline(&device, &poc_pipeline_layout, &poc_shader);
         let shadow_pipeline = create_shadow_pipeline(&device, &poc_pipeline_layout, &poc_shader);
@@ -325,6 +327,7 @@ impl SceneRenderer {
             backend_name,
             adapter_name,
             camera,
+            backdrop_pipeline,
             solid_pipeline,
             line_pipeline,
             shadow_pipeline,
@@ -1010,6 +1013,10 @@ impl SceneRenderer {
 
         pass.set_bind_group(0, &self.uniform_bind_group, &[]);
 
+        // ETS2 service-bay anthracite gradient backdrop (both exterior & interior modes).
+        pass.set_pipeline(&self.backdrop_pipeline);
+        pass.draw(0..3, 0..1);
+
         // Ground grid and analytical soft contact shadow are drawn in exterior mode.
         if self.camera.mode() == CameraMode::Exterior {
             pass.set_pipeline(&self.line_pipeline);
@@ -1170,6 +1177,52 @@ fn create_mesh_pipeline(
             format: DEPTH_FORMAT,
             depth_write_enabled: Some(depth_write),
             depth_compare: Some(wgpu::CompareFunction::Less),
+            stencil: Default::default(),
+            bias: Default::default(),
+        }),
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+fn create_backdrop_pipeline(
+    device: &wgpu::Device,
+    shader: &wgpu::ShaderModule,
+) -> wgpu::RenderPipeline {
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("backdrop_pipeline_layout"),
+        bind_group_layouts: &[],
+        immediate_size: 0,
+    });
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("backdrop_pipeline"),
+        layout: Some(&layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some("vs_backdrop"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: Some("fs_backdrop"),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: COLOR_FORMAT,
+                blend: Some(wgpu::BlendState::REPLACE),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            cull_mode: None,
+            ..Default::default()
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: DEPTH_FORMAT,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(wgpu::CompareFunction::Always),
             stencil: Default::default(),
             bias: Default::default(),
         }),
@@ -1376,9 +1429,14 @@ fn create_depth_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Te
 
 fn build_uniforms(camera: &OrbitCamera, aspect_ratio: f32) -> UniformData {
     let eye = camera.eye_position();
+    let is_interior = if camera.mode() == CameraMode::Interior {
+        1.0
+    } else {
+        0.0
+    };
     UniformData {
         view_proj: camera.view_proj_matrix(aspect_ratio).to_cols_array_2d(),
-        camera_pos: [eye.x, eye.y, eye.z, 1.0],
+        camera_pos: [eye.x, eye.y, eye.z, is_interior],
     }
 }
 

@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
                     default_rust_auto_opaque = RustAutoOpaqueMoi,
                 );
                 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-                pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1306531599;
+                pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1665651559;
             
 
 // Section: executor
@@ -184,6 +184,17 @@ let api_cache_path = <Option<String>>::sse_decode(&mut deserializer);deserialize
 let api_vehicle_kind = <Option<String>>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
                     transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move ||  {
                          let output_ok = crate::api::catalog::get_catalog_facets_api(api_cache_path, api_vehicle_kind)?;   std::result::Result::Ok(output_ok)
+                    })())
+                } })
+            }fn wire__crate__api__catalog__get_catalog_icon_png_impl(port_: flutter_rust_bridge::for_generated::MessagePort,ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,rust_vec_len_: i32,data_len_: i32)  {
+                FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec,_,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "get_catalog_icon_png", port: Some(port_), mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_icon_name = <String>::sse_decode(&mut deserializer);
+let api_ets2_dir = <Option<String>>::sse_decode(&mut deserializer);
+let api_mods_dir = <Option<String>>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
+                    transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>((move ||  {
+                         let output_ok = crate::api::catalog::get_catalog_icon_png(api_icon_name, api_ets2_dir, api_mods_dir)?;   std::result::Result::Ok(output_ok)
                     })())
                 } })
             }fn wire__crate__api__catalog__get_catalog_item_detail_api_impl(port_: flutter_rust_bridge::for_generated::MessagePort,ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,rust_vec_len_: i32,data_len_: i32)  {
@@ -1015,6 +1026,15 @@ return crate::api::save::IntegrityReportDto{ok: var_ok, errors: var_errors, warn
             }}
                 }
                 
+                impl SseDecode for Option<Vec<u8>> {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {if (<bool>::sse_decode(deserializer)) {
+                return Some(<Vec<u8>>::sse_decode(deserializer));
+            } else {
+                return None;
+            }}
+                }
+                
                 impl SseDecode for Option<Vec<crate::api::save::SlotHookupPairDto>> {
                     // Codec=Sse (Serialization based), see doc to use other codecs
                     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {if (<bool>::sse_decode(deserializer)) {
@@ -1335,26 +1355,27 @@ return crate::api::viewport::ViewportSlotPinDto{slot_category: var_slotCategory,
 11 => wire__crate__api__save__export_snippet_api_impl(port, ptr, rust_vec_len, data_len),
 12 => wire__crate__api__catalog__get_cache_status_api_impl(port, ptr, rust_vec_len, data_len),
 13 => wire__crate__api__catalog__get_catalog_facets_api_impl(port, ptr, rust_vec_len, data_len),
-14 => wire__crate__api__catalog__get_catalog_item_detail_api_impl(port, ptr, rust_vec_len, data_len),
-15 => wire__crate__api__catalog__get_catalog_stats_api_impl(port, ptr, rust_vec_len, data_len),
-19 => wire__crate__api__save__import_snippet_api_impl(port, ptr, rust_vec_len, data_len),
-21 => wire__crate__api__save__list_backups_api_impl(port, ptr, rust_vec_len, data_len),
-22 => wire__crate__api__catalog__list_companies_api_impl(port, ptr, rust_vec_len, data_len),
-23 => wire__crate__api__save__list_profiles_api_impl(port, ptr, rust_vec_len, data_len),
-24 => wire__crate__api__save__list_save_slots_api_impl(port, ptr, rust_vec_len, data_len),
-25 => wire__crate__api__catalog__load_hybrid_presets_api_impl(port, ptr, rust_vec_len, data_len),
-28 => wire__crate__api__save__open_save_api_impl(port, ptr, rust_vec_len, data_len),
-31 => wire__crate__api__catalog__parse_hybrid_preset_json_api_impl(port, ptr, rust_vec_len, data_len),
-32 => wire__crate__api__catalog__query_catalog_items_api_impl(port, ptr, rust_vec_len, data_len),
-33 => wire__crate__api__save__redo_save_edit_api_impl(port, ptr, rust_vec_len, data_len),
-34 => wire__crate__api__save__remove_accessory_api_impl(port, ptr, rust_vec_len, data_len),
-39 => wire__crate__api__save__restore_backup_api_impl(port, ptr, rust_vec_len, data_len),
-40 => wire__crate__api__catalog__save_hybrid_preset_api_impl(port, ptr, rust_vec_len, data_len),
-45 => wire__crate__api__save__undo_save_edit_api_impl(port, ptr, rust_vec_len, data_len),
-46 => wire__crate__api__save__update_accessory_api_impl(port, ptr, rust_vec_len, data_len),
-47 => wire__crate__api__save__update_paint_job_api_impl(port, ptr, rust_vec_len, data_len),
-50 => wire__crate__api__catalog__validate_ets2_directory_api_impl(port, ptr, rust_vec_len, data_len),
-51 => wire__crate__api__save__verify_save_integrity_api_impl(port, ptr, rust_vec_len, data_len),
+14 => wire__crate__api__catalog__get_catalog_icon_png_impl(port, ptr, rust_vec_len, data_len),
+15 => wire__crate__api__catalog__get_catalog_item_detail_api_impl(port, ptr, rust_vec_len, data_len),
+16 => wire__crate__api__catalog__get_catalog_stats_api_impl(port, ptr, rust_vec_len, data_len),
+20 => wire__crate__api__save__import_snippet_api_impl(port, ptr, rust_vec_len, data_len),
+22 => wire__crate__api__save__list_backups_api_impl(port, ptr, rust_vec_len, data_len),
+23 => wire__crate__api__catalog__list_companies_api_impl(port, ptr, rust_vec_len, data_len),
+24 => wire__crate__api__save__list_profiles_api_impl(port, ptr, rust_vec_len, data_len),
+25 => wire__crate__api__save__list_save_slots_api_impl(port, ptr, rust_vec_len, data_len),
+26 => wire__crate__api__catalog__load_hybrid_presets_api_impl(port, ptr, rust_vec_len, data_len),
+29 => wire__crate__api__save__open_save_api_impl(port, ptr, rust_vec_len, data_len),
+32 => wire__crate__api__catalog__parse_hybrid_preset_json_api_impl(port, ptr, rust_vec_len, data_len),
+33 => wire__crate__api__catalog__query_catalog_items_api_impl(port, ptr, rust_vec_len, data_len),
+34 => wire__crate__api__save__redo_save_edit_api_impl(port, ptr, rust_vec_len, data_len),
+35 => wire__crate__api__save__remove_accessory_api_impl(port, ptr, rust_vec_len, data_len),
+40 => wire__crate__api__save__restore_backup_api_impl(port, ptr, rust_vec_len, data_len),
+41 => wire__crate__api__catalog__save_hybrid_preset_api_impl(port, ptr, rust_vec_len, data_len),
+46 => wire__crate__api__save__undo_save_edit_api_impl(port, ptr, rust_vec_len, data_len),
+47 => wire__crate__api__save__update_accessory_api_impl(port, ptr, rust_vec_len, data_len),
+48 => wire__crate__api__save__update_paint_job_api_impl(port, ptr, rust_vec_len, data_len),
+51 => wire__crate__api__catalog__validate_ets2_directory_api_impl(port, ptr, rust_vec_len, data_len),
+52 => wire__crate__api__save__verify_save_integrity_api_impl(port, ptr, rust_vec_len, data_len),
                         _ => unreachable!(),
                     }
                 }
@@ -1371,25 +1392,25 @@ return crate::api::viewport::ViewportSlotPinDto{slot_category: var_slotCategory,
 5 => wire__crate__api__viewport__clear_viewport_scene_impl(ptr, rust_vec_len, data_len),
 7 => wire__crate__api__viewport__configure_viewport_assets_impl(ptr, rust_vec_len, data_len),
 10 => wire__crate__api__viewport__dispose_viewport_impl(ptr, rust_vec_len, data_len),
-16 => wire__crate__api__viewport__get_projected_hookup_pins_impl(ptr, rust_vec_len, data_len),
-17 => wire__crate__api__viewport__get_projected_slot_pins_impl(ptr, rust_vec_len, data_len),
-18 => wire__crate__api__viewport__get_viewport_scene_stats_impl(ptr, rust_vec_len, data_len),
-20 => wire__crate__api__viewport__init_viewport_impl(ptr, rust_vec_len, data_len),
-26 => wire__crate__api__viewport__load_vehicle_from_save_impl(ptr, rust_vec_len, data_len),
-27 => wire__crate__api__viewport__mount_viewport_accessory_impl(ptr, rust_vec_len, data_len),
-29 => wire__crate__api__viewport__orbit_camera_impl(ptr, rust_vec_len, data_len),
-30 => wire__crate__api__viewport__pan_camera_impl(ptr, rust_vec_len, data_len),
-35 => wire__crate__api__viewport__remove_viewport_accessory_impl(ptr, rust_vec_len, data_len),
-36 => wire__crate__api__viewport__replace_viewport_accessory_impl(ptr, rust_vec_len, data_len),
-37 => wire__crate__api__viewport__reset_camera_impl(ptr, rust_vec_len, data_len),
-38 => wire__crate__api__viewport__resize_viewport_impl(ptr, rust_vec_len, data_len),
-41 => wire__crate__api__viewport__set_camera_mode_impl(ptr, rust_vec_len, data_len),
-42 => wire__crate__api__viewport__set_camera_preset_impl(ptr, rust_vec_len, data_len),
-43 => wire__crate__api__viewport__set_show_locators_impl(ptr, rust_vec_len, data_len),
-44 => wire__crate__api__viewport__tick_viewport_frame_impl(ptr, rust_vec_len, data_len),
-48 => wire__crate__api__viewport__update_viewport_accessory_tint_impl(ptr, rust_vec_len, data_len),
-49 => wire__crate__api__viewport__update_viewport_paint_impl(ptr, rust_vec_len, data_len),
-52 => wire__crate__api__viewport__zoom_camera_impl(ptr, rust_vec_len, data_len),
+17 => wire__crate__api__viewport__get_projected_hookup_pins_impl(ptr, rust_vec_len, data_len),
+18 => wire__crate__api__viewport__get_projected_slot_pins_impl(ptr, rust_vec_len, data_len),
+19 => wire__crate__api__viewport__get_viewport_scene_stats_impl(ptr, rust_vec_len, data_len),
+21 => wire__crate__api__viewport__init_viewport_impl(ptr, rust_vec_len, data_len),
+27 => wire__crate__api__viewport__load_vehicle_from_save_impl(ptr, rust_vec_len, data_len),
+28 => wire__crate__api__viewport__mount_viewport_accessory_impl(ptr, rust_vec_len, data_len),
+30 => wire__crate__api__viewport__orbit_camera_impl(ptr, rust_vec_len, data_len),
+31 => wire__crate__api__viewport__pan_camera_impl(ptr, rust_vec_len, data_len),
+36 => wire__crate__api__viewport__remove_viewport_accessory_impl(ptr, rust_vec_len, data_len),
+37 => wire__crate__api__viewport__replace_viewport_accessory_impl(ptr, rust_vec_len, data_len),
+38 => wire__crate__api__viewport__reset_camera_impl(ptr, rust_vec_len, data_len),
+39 => wire__crate__api__viewport__resize_viewport_impl(ptr, rust_vec_len, data_len),
+42 => wire__crate__api__viewport__set_camera_mode_impl(ptr, rust_vec_len, data_len),
+43 => wire__crate__api__viewport__set_camera_preset_impl(ptr, rust_vec_len, data_len),
+44 => wire__crate__api__viewport__set_show_locators_impl(ptr, rust_vec_len, data_len),
+45 => wire__crate__api__viewport__tick_viewport_frame_impl(ptr, rust_vec_len, data_len),
+49 => wire__crate__api__viewport__update_viewport_accessory_tint_impl(ptr, rust_vec_len, data_len),
+50 => wire__crate__api__viewport__update_viewport_paint_impl(ptr, rust_vec_len, data_len),
+53 => wire__crate__api__viewport__zoom_camera_impl(ptr, rust_vec_len, data_len),
                         _ => unreachable!(),
                     }
                 }
@@ -2561,6 +2582,14 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::viewport::ViewportSlotPinDto>
                     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {<bool>::sse_encode(self.is_some(), serializer);
                 if let Some(value) = self {
                     <Vec<f32>>::sse_encode(value, serializer);
+                }}
+                }
+                
+                impl SseEncode for Option<Vec<u8>> {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {<bool>::sse_encode(self.is_some(), serializer);
+                if let Some(value) = self {
+                    <Vec<u8>>::sse_encode(value, serializer);
                 }}
                 }
                 

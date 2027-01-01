@@ -127,8 +127,18 @@ impl PmdModel {
         }
 
         // Parse per-variant part visibility from the attribute value pool.
+        // In SCS PMD v4, `attribs_values_size` (0x1C) is the byte size of ONE variant's
+        // attribute block; the pool holds `variant_count * attribs_values_size` bytes.
+        let total_values_size = if variant_count > 0
+            && material_offset > attribs_value_offset
+            && material_offset - attribs_value_offset >= attribs_values_size.saturating_mul(variant_count)
+        {
+            attribs_values_size.saturating_mul(variant_count)
+        } else {
+            attribs_values_size
+        };
         let values_end = attribs_value_offset
-            .checked_add(attribs_values_size)
+            .checked_add(total_values_size)
             .ok_or_else(|| ModelError::InvalidFormat {
                 format: "PMD",
                 reason: "attribute value block offset overflow".to_owned(),
@@ -144,7 +154,7 @@ impl PmdModel {
         }
         let values_block = &bytes[attribs_value_offset..values_end];
         let stride_per_variant = if variant_count > 0 {
-            attribs_values_size / variant_count
+            total_values_size / variant_count
         } else {
             0
         };
@@ -346,7 +356,7 @@ mod tests {
                 buf.extend_from_slice(&(if vis { 1i32 } else { 0i32 }).to_le_bytes());
             }
         }
-        let attribs_values_size = (buf.len() as u32) - attribs_value_offset;
+        let attribs_values_size = (part_count * 4) as u32;
 
         let material_offset = buf.len() as u32;
         let mat_table_bytes = look_count * mat_count * 4;

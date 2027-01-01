@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'catalog_models.dart';
 
 /// Abstract gateway between [CatalogCubit] and the local SQLite catalog backend.
@@ -35,4 +37,11 @@ abstract class CatalogRepository {
 
   /// Validates and parses a `PresetCollection` JSON string without writing to disk.
   Future<List<HybridPreset>> parsePresetJson({required String jsonText});
+
+  /// Resolves an ETS2 accessory or paint icon into compact PNG thumbnail bytes.
+  Future<Uint8List?> getCatalogIconPng({
+    required String iconName,
+    String? ets2Dir,
+    String? modsDir,
+  });
 }

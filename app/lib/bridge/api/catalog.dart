@@ -6,7 +6,8 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `resolve_cache_path`
+// These functions are ignored because they are not marked as `pub`: `icon_service_mutex`, `resolve_cache_path`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `IconService`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Automatically detects the local ETS2 installation via Steam Registry and `libraryfolders.vdf`.
@@ -110,6 +111,18 @@ Future<List<HybridPresetDto>> parseHybridPresetJsonApi({
   required String jsonText,
 }) => RustLib.instance.api.crateApiCatalogParseHybridPresetJsonApi(
   jsonText: jsonText,
+);
+
+/// Resolves an ETS2 accessory or paint job icon name (`/material/ui/accessory/<icon>.mat`
+/// -> `.tobj` -> `.dds`) and returns compact PNG thumbnail bytes cached in a low-RAM LRU cache.
+Future<Uint8List?> getCatalogIconPng({
+  required String iconName,
+  String? ets2Dir,
+  String? modsDir,
+}) => RustLib.instance.api.crateApiCatalogGetCatalogIconPng(
+  iconName: iconName,
+  ets2Dir: ets2Dir,
+  modsDir: modsDir,
 );
 
 /// Descriptor for one discovered `.scs` or `.zip` archive.

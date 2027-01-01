@@ -26,9 +26,10 @@ class TryOnActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final itemName = preview.item.name.isNotEmpty
-        ? preview.item.name
-        : preview.item.unitName;
+    final itemName = AppStrings.formatCatalogName(
+      preview.item.name,
+      fallbackUnitName: preview.item.unitName,
+    );
     final brandBadge = AppStrings.formatBrandBadge(preview.item.brand);
 
     return ConstrainedBox(

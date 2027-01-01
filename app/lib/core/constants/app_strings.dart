@@ -390,6 +390,111 @@ abstract final class AppStrings {
         .join(' ');
   }
 
+  /// Cleans raw ETS2 localization tokens such as `@@bumper_low_led@@` or
+  /// `@@steering_w_black_leather@@` into readable display names.
+  static String formatCatalogName(
+    String rawName, {
+    String? fallbackUnitName,
+  }) {
+    final trimmed = rawName.trim();
+    final source = trimmed.isNotEmpty ? trimmed : (fallbackUnitName ?? '').trim();
+    if (source.isEmpty) {
+      return 'Unnamed Part';
+    }
+
+    var text = source;
+    if (text.startsWith('@@') && text.endsWith('@@') && text.length > 4) {
+      text = text.substring(2, text.length - 2);
+    } else if (text.contains('@@')) {
+      text = text.replaceAll('@@', '');
+    }
+
+    // Strip common technical prefixes/suffixes before humanizing.
+    const prefixes = ['pj_', 'pt_', 'tr_', 'acc_'];
+    for (final prefix in prefixes) {
+      if (text.startsWith(prefix) && text.length > prefix.length) {
+        text = text.substring(prefix.length);
+      }
+    }
+    if (text.endsWith('.addon_hookup')) {
+      text = text.substring(0, text.length - '.addon_hookup'.length);
+    }
+
+    const tokenMap = <String, String>{
+      'led': 'LED',
+      'gps': 'GPS',
+      'usb': 'USB',
+      'rgb': 'RGB',
+      'hd': 'HD',
+      'v8': 'V8',
+      'xl': 'XL',
+      'xxl': 'XXL',
+      'dlc': 'DLC',
+      'eu': 'EU',
+      'uk': 'UK',
+      'lhd': 'LHD',
+      'rhd': 'RHD',
+      'fh': 'FH',
+      'fh16': 'FH16',
+      'xf': 'XF',
+      'xg': 'XG',
+      'tgx': 'TGX',
+      'tga': 'TGA',
+      'tgs': 'TGS',
+      'man': 'MAN',
+      'daf': 'DAF',
+      'mp4': 'MP4',
+      'h4': 'H4',
+      'h7': 'H7',
+      'blk': 'Black',
+      'chr': 'Chrome',
+      'pnt': 'Painted',
+      'plstc': 'Plastic',
+      'st': 'Standard',
+      'std': 'Standard',
+      'ext': 'Exterior',
+      'int': 'Interior',
+      'drv': 'Driver',
+      'codrv': 'Co-Driver',
+      'swheel': 'Steering Wheel',
+      'sunshld': 'Sunshield',
+      'dashbrd': 'Dashboard',
+      'b_grill': 'Lower Grill',
+      'r_grill': 'Roof Grill',
+      'f_grill': 'Front Grill',
+    };
+
+    // Expand compound ETS2 prefixes cleanly.
+    text = text
+        .replaceAll('steering_w_', 'steering_wheel_')
+        .replaceAll('set_dashbrd', 'dashboard_set')
+        .replaceAll('set_lglass', 'left_window_set')
+        .replaceAll('set_glass', 'windshield_set')
+        .replaceAll('drv_plate', 'driver_plate')
+        .replaceAll('codrv_plate', 'co_driver_plate')
+        .replaceAll('curtain_f', 'front_curtain')
+        .replaceAll('.', ' ')
+        .replaceAll('_', ' ');
+
+    final words = text
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .map((w) {
+          final lower = w.toLowerCase();
+          final mapped = tokenMap[lower];
+          if (mapped != null) {
+            return mapped;
+          }
+          if (lower.length == 1) {
+            return w.toUpperCase();
+          }
+          return '${w[0].toUpperCase()}${w.substring(1)}';
+        })
+        .toList(growable: false);
+
+    return words.isEmpty ? source : words.join(' ');
+  }
+
   static String formatHookupPinTooltip({
     required String slotName,
     required String? attachedHookup,

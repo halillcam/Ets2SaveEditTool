@@ -91,6 +91,7 @@ pub struct AccessoryDefMeta {
     pub exterior_model: Option<String>,
     pub detail_model: Option<String>,
     pub interior_model: Option<String>,
+    pub animated_model: Option<String>,
     pub model: Option<String>,
     pub variant: Option<String>,
     pub look: Option<String>,
@@ -369,6 +370,7 @@ impl ScsAssetCache {
 pub struct VehicleAssembler {
     pub cache: ScsAssetCache,
     locators: HashMap<String, Vec<Mat4>>,
+    interior_locators: HashMap<String, Vec<Mat4>>,
     recorded_locators: Vec<RecordedLocator>,
     all_locator_transforms: Vec<Mat4>,
     mounted_slot_counts: HashMap<String, usize>,
@@ -377,6 +379,9 @@ pub struct VehicleAssembler {
     active_paint: TruckpaintParams,
     bbox_min: Vec3,
     bbox_max: Vec3,
+    interior_bbox_min: Vec3,
+    interior_bbox_max: Vec3,
+    interior_origin: Mat4,
     vehicle_id: String,
 }
 
@@ -391,6 +396,7 @@ impl VehicleAssembler {
         Self {
             cache: ScsAssetCache::new(),
             locators: HashMap::new(),
+            interior_locators: HashMap::new(),
             recorded_locators: Vec::new(),
             all_locator_transforms: Vec::new(),
             mounted_slot_counts: HashMap::new(),
@@ -399,6 +405,9 @@ impl VehicleAssembler {
             active_paint: TruckpaintParams::default(),
             bbox_min: Vec3::splat(f32::INFINITY),
             bbox_max: Vec3::splat(f32::NEG_INFINITY),
+            interior_bbox_min: Vec3::splat(f32::INFINITY),
+            interior_bbox_max: Vec3::splat(f32::NEG_INFINITY),
+            interior_origin: Mat4::IDENTITY,
             vehicle_id: String::new(),
         }
     }
@@ -419,10 +428,6 @@ impl VehicleAssembler {
             let Some(slot_category) = classify_pin_slot_category(&loc.name, want_interior) else {
                 continue;
             };
-            if !seen_slots.insert(slot_category.clone()) {
-                continue;
-            }
-
             let world_pos = loc.world_transform.transform_point3(Vec3::ZERO);
             let clip = view_proj * world_pos.extend(1.0);
             let in_front = clip.w > 0.001;
@@ -438,6 +443,9 @@ impl VehicleAssembler {
                 || !(-0.02..=1.02).contains(&u)
                 || !(-0.02..=1.02).contains(&v)
             {
+                continue;
+            }
+            if !seen_slots.insert(slot_category.clone()) {
                 continue;
             }
 
@@ -551,6 +559,7 @@ impl VehicleAssembler {
         let start = Instant::now();
         renderer.clear_scene();
         self.locators.clear();
+        self.interior_locators.clear();
         self.recorded_locators.clear();
         self.all_locator_transforms.clear();
         self.mounted_slot_counts.clear();
@@ -558,6 +567,9 @@ impl VehicleAssembler {
         self.mounted_parts.clear();
         self.bbox_min = Vec3::splat(f32::INFINITY);
         self.bbox_max = Vec3::splat(f32::NEG_INFINITY);
+        self.interior_bbox_min = Vec3::splat(f32::INFINITY);
+        self.interior_bbox_max = Vec3::splat(f32::NEG_INFINITY);
+        self.interior_origin = Mat4::IDENTITY;
         self.vehicle_id = vehicle.unit_id.clone();
 
         for acc in &vehicle.accessories {
@@ -652,7 +664,7 @@ impl VehicleAssembler {
                 vfs,
                 acc,
                 cabin_transform,
-                PartVisibility::Both,
+                PartVisibility::ExteriorOnly,
                 paint_mask_gpu.clone(),
                 true,
                 &mut draw_items,
@@ -684,13 +696,14 @@ impl VehicleAssembler {
             }
         }
 
-        // Step 4: Mount interior cabin model at `cabin` locator (`InteriorOnly`).
+        // Step 4: Mount high-detail interior cabin model (+ animated steering column/gauges) in interior local space.
+        self.interior_origin = Mat4::IDENTITY;
         for acc in interior_list {
             let count = self.mount_single_accessory_into(
                 renderer,
                 vfs,
                 acc,
-                cabin_transform,
+                self.interior_origin,
                 PartVisibility::InteriorOnly,
                 paint_mask_gpu.clone(),
                 true,
@@ -728,19 +741,24 @@ impl VehicleAssembler {
         // Step 6: Mount all exterior & interior accessories (supporting stacked duplicate slots
         // like 2x b_grill, 2x r_grill, 2x sunshld AND chained slot_name[]/slot_hookup[] mounts).
         for acc in addon_list {
-            let parent_transform = self
-                .find_accessory_locator(&acc.slot_category)
-                .unwrap_or_else(|| {
-                    if is_chassis_origin_slot(&acc.slot_category) {
-                        Mat4::IDENTITY
-                    } else {
-                        cabin_transform
-                    }
-                });
-            let visibility = if acc.is_interior {
-                PartVisibility::InteriorOnly
+            let lower_cat = acc.slot_category.to_ascii_lowercase();
+            let is_int_acc = acc.is_interior || is_known_interior_locator(&lower_cat);
+            let (parent_transform, visibility) = if is_int_acc {
+                let int_parent = self
+                    .find_interior_locator(&lower_cat)
+                    .unwrap_or(self.interior_origin);
+                (int_parent, PartVisibility::InteriorOnly)
             } else {
-                PartVisibility::Both
+                let ext_parent = self
+                    .find_accessory_locator(&lower_cat)
+                    .unwrap_or_else(|| {
+                        if is_chassis_origin_slot(&lower_cat) {
+                            Mat4::IDENTITY
+                        } else {
+                            cabin_transform
+                        }
+                    });
+                (ext_parent, PartVisibility::ExteriorOnly)
             };
             let count = self.mount_single_accessory_into(
                 renderer,
@@ -765,15 +783,31 @@ impl VehicleAssembler {
 
         if self.bbox_min.is_finite() && self.bbox_max.is_finite() {
             renderer.frame_bounds(self.bbox_min, self.bbox_max);
-            // Set interior anchor inside the upper front cabin region.
+        }
+        // Derive interior camera target from actual interior PMG steering wheel locator or bounds.
+        let interior_anchor = if let Some(sw_mat) = self
+            .interior_locators
+            .get("steering_w")
+            .and_then(|l| l.first())
+        {
+            let sw = sw_mat.transform_point3(Vec3::ZERO);
+            // Frame steering wheel on one side and dashboard/windshield/center across view.
+            let x_shift = if sw.x > 0.4 { -0.34 } else { 0.34 };
+            Vec3::new(sw.x + x_shift, sw.y + 0.08, sw.z - 0.16)
+        } else if self.interior_bbox_min.is_finite() && self.interior_bbox_max.is_finite() {
+            let center = (self.interior_bbox_min + self.interior_bbox_max) * 0.5;
+            Vec3::new(center.x, center.y + 0.05, center.z - 0.35)
+        } else if self.bbox_min.is_finite() && self.bbox_max.is_finite() {
             let cab_origin = cabin_transform.transform_point3(Vec3::ZERO);
-            let interior_anchor = Vec3::new(
+            Vec3::new(
                 cab_origin.x,
                 (self.bbox_max.y * 0.65).max(1.8),
                 cab_origin.z - 0.5,
-            );
-            renderer.set_interior_anchor(interior_anchor);
-        }
+            )
+        } else {
+            Vec3::new(0.0, 2.20, -1.65)
+        };
+        renderer.set_interior_anchor(interior_anchor);
 
         let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
         let bbox_min = if self.bbox_min.is_finite() {
@@ -810,14 +844,19 @@ impl VehicleAssembler {
     ) -> Result<PartMountReport, RendererError> {
         let start = Instant::now();
         let paint_mask_gpu = self.load_paint_mask_gpu(renderer, vfs)?;
-        let parent_transform = self
-            .find_accessory_locator(&accessory.slot_category)
-            .or_else(|| self.first_locator(&["cabin", "cab"]))
-            .unwrap_or(Mat4::IDENTITY);
-        let visibility = if accessory.is_interior {
-            PartVisibility::InteriorOnly
+        let lower_cat = accessory.slot_category.to_ascii_lowercase();
+        let is_int_acc = accessory.is_interior || is_known_interior_locator(&lower_cat);
+        let (parent_transform, visibility) = if is_int_acc {
+            let int_parent = self
+                .find_interior_locator(&lower_cat)
+                .unwrap_or(self.interior_origin);
+            (int_parent, PartVisibility::InteriorOnly)
         } else {
-            PartVisibility::Both
+            let ext_parent = self
+                .find_accessory_locator(&lower_cat)
+                .or_else(|| self.first_locator(&["cabin", "cab"]))
+                .unwrap_or(Mat4::IDENTITY);
+            (ext_parent, PartVisibility::ExteriorOnly)
         };
 
         let is_preview = is_preview_unit_id(&accessory.unit_id);
@@ -894,11 +933,15 @@ impl VehicleAssembler {
     /// Clears recorded locators and slot counts (called alongside `clear_scene`).
     pub fn clear_locators(&mut self) {
         self.locators.clear();
+        self.interior_locators.clear();
         self.recorded_locators.clear();
         self.all_locator_transforms.clear();
         self.mounted_slot_counts.clear();
         self.part_slot_categories.clear();
         self.mounted_parts.clear();
+        self.interior_bbox_min = Vec3::splat(f32::INFINITY);
+        self.interior_bbox_max = Vec3::splat(f32::NEG_INFINITY);
+        self.interior_origin = Mat4::IDENTITY;
     }
 
     /// Updates `eut2.truckpaint` colors/mask in-place without re-uploading any meshes.
@@ -1037,18 +1080,18 @@ impl VehicleAssembler {
             missing_assets,
         )?;
 
-        // Also mount interior_model on cabin accessories when both exterior & interior exist.
-        if acc.slot_category == "cabin"
-            && let Some(ref int_pmd) = def_meta.interior_model
-            && int_pmd != &pmd_path
+        // Also mount animated_model on interior accessories (steering column, stalks, gauges, buttons).
+        if acc.slot_category == "interior"
+            && let Some(ref anim_pmd) = def_meta.animated_model
+            && anim_pmd != &pmd_path
         {
             added += self.mount_pmd_model(
                 renderer,
                 vfs,
-                &format!("{}#interior", acc.unit_id),
-                "cabin_interior",
+                &format!("{}#anim", acc.unit_id),
+                "interior_anim",
                 &acc.data_path,
-                int_pmd,
+                anim_pmd,
                 def_meta.variant.as_deref(),
                 def_meta.look.as_deref(),
                 world_transform,
@@ -1056,6 +1099,44 @@ impl VehicleAssembler {
                 acc.paint_color,
                 paint_mask_gpu.clone(),
                 true,
+                out_items,
+                missing_assets,
+            )?;
+        }
+
+        // Also mount interior_model on exterior cabin accessories (mirrors, sunshield, etc.) into interior space.
+        if visibility != PartVisibility::InteriorOnly
+            && acc.slot_category != "cabin"
+            && let Some(ref int_pmd) = def_meta.interior_model
+            && int_pmd != &pmd_path
+        {
+            let lower_cat = acc.slot_category.to_ascii_lowercase();
+            let int_transform = if lower_cat == "mirror" {
+                // Mirror interior PMGs are authored symmetric around X=0; offset to cabin center X.
+                if self.interior_bbox_min.is_finite() && self.interior_bbox_max.is_finite() {
+                    let cx = (self.interior_bbox_min.x + self.interior_bbox_max.x) * 0.5;
+                    Mat4::from_translation(Vec3::new(cx, -0.08, -0.35))
+                } else {
+                    self.interior_origin
+                }
+            } else {
+                self.find_interior_locator(&lower_cat)
+                    .unwrap_or(self.interior_origin)
+            };
+            added += self.mount_pmd_model(
+                renderer,
+                vfs,
+                &format!("{}#interior", acc.unit_id),
+                &format!("{}_interior", acc.slot_category),
+                &acc.data_path,
+                int_pmd,
+                def_meta.variant.as_deref(),
+                def_meta.look.as_deref(),
+                int_transform,
+                PartVisibility::InteriorOnly,
+                acc.paint_color,
+                paint_mask_gpu.clone(),
+                false,
                 out_items,
                 missing_assets,
             )?;
@@ -1139,7 +1220,15 @@ impl VehicleAssembler {
             return Ok(0);
         };
 
-        let visible_parts = pmd.visible_parts_for_variant(variant);
+        let wheel_side_variant = if (slot_category == "wheel" || is_wheel_slot(slot_category))
+            && pmd.variants.len() >= 2
+        {
+            let want_left = world_transform.w_axis.x < 0.0;
+            pick_wheel_side_variant(&pmd, &pmg, want_left)
+        } else {
+            None
+        };
+        let visible_parts = pmd.visible_parts_for_variant(wheel_side_variant.or(variant));
         let look_mats = pmd.materials_for_look(look);
 
         // Record visible PMG locators into the vehicle's world-space locator registry.
@@ -1158,12 +1247,18 @@ impl VehicleAssembler {
                 );
                 let world = world_transform * local;
                 let lower_name = loc.name.to_ascii_lowercase();
-                let is_interior_loc = visibility == PartVisibility::InteriorOnly
-                    || is_known_interior_locator(&lower_name);
-                self.locators
-                    .entry(lower_name.clone())
-                    .or_default()
-                    .push(world);
+                let is_interior_loc = visibility == PartVisibility::InteriorOnly;
+                if is_interior_loc {
+                    self.interior_locators
+                        .entry(lower_name.clone())
+                        .or_default()
+                        .push(world);
+                } else {
+                    self.locators
+                        .entry(lower_name.clone())
+                        .or_default()
+                        .push(world);
+                }
                 self.recorded_locators.push(RecordedLocator {
                     name: lower_name,
                     world_transform: world,
@@ -1173,17 +1268,25 @@ impl VehicleAssembler {
             }
         }
 
-        // Update vehicle bounding box from PMG bounds.
+        // Update vehicle or interior bounding box from PMG bounds.
+        let corners = [
+            Vec3::new(pmg.bbox_min.x, pmg.bbox_min.y, pmg.bbox_min.z),
+            Vec3::new(pmg.bbox_max.x, pmg.bbox_max.y, pmg.bbox_max.z),
+        ];
         if visibility != PartVisibility::InteriorOnly {
-            let corners = [
-                Vec3::new(pmg.bbox_min.x, pmg.bbox_min.y, pmg.bbox_min.z),
-                Vec3::new(pmg.bbox_max.x, pmg.bbox_max.y, pmg.bbox_max.z),
-            ];
             for corner in corners {
                 let wc = world_transform.transform_point3(corner);
                 if wc.is_finite() {
                     self.bbox_min = self.bbox_min.min(wc);
                     self.bbox_max = self.bbox_max.max(wc);
+                }
+            }
+        } else if slot_category == "interior" {
+            for corner in corners {
+                let wc = world_transform.transform_point3(corner);
+                if wc.is_finite() {
+                    self.interior_bbox_min = self.interior_bbox_min.min(wc);
+                    self.interior_bbox_max = self.interior_bbox_max.max(wc);
                 }
             }
         }
@@ -1258,6 +1361,14 @@ impl VehicleAssembler {
             let (vertices, indices) = build_mesh_vertices(piece);
             let gpu_mesh = renderer.upload_mesh(&mesh_key, &vertices, &indices)?;
 
+            // In ETS2, tire accessories store sidewall tint (`paint_color: ~0.0023`) which must NOT
+            // darken the entire rubber tread/sidewall albedo texture.
+            let effective_tint = if is_tire_slot_or_path(slot_category, acc_data_path, mp_str) {
+                None
+            } else {
+                accessory_tint
+            };
+
             let item = renderer.create_draw_item(
                 part_id.to_owned(),
                 slot_category.to_owned(),
@@ -1265,7 +1376,7 @@ impl VehicleAssembler {
                 shader_kind,
                 gpu_mesh,
                 world_transform,
-                accessory_tint,
+                effective_tint,
                 mat_uniform,
                 base_tex_gpu,
                 paint_mask_gpu.clone(),
@@ -1320,10 +1431,12 @@ impl VehicleAssembler {
         let Some(dds_path) = resolved.first() else {
             return Ok(None);
         };
-        let Ok(Some(dds_data)) = self.cache.load_dds(vfs, dds_path, tobj.color_space_srgb) else {
+        // RGB paint masks are linear blend weights; airbrush skins are sRGB color textures.
+        let use_srgb = self.active_paint.is_airbrush;
+        let Ok(Some(dds_data)) = self.cache.load_dds(vfs, dds_path, use_srgb) else {
             return Ok(None);
         };
-        let key = format!("paint_mask:{dds_path}");
+        let key = format!("paint_mask:{dds_path}#{use_srgb}");
         Ok(renderer.upload_scs_dds(&key, &dds_data).ok())
     }
 
@@ -1399,6 +1512,35 @@ impl VehicleAssembler {
         None
     }
 
+    fn find_interior_locator(&self, slot_category: &str) -> Option<Mat4> {
+        let lower = slot_category.to_ascii_lowercase();
+        if let Some(list) = self.interior_locators.get(&lower)
+            && let Some(&first) = list.first()
+        {
+            return Some(first);
+        }
+        // Fallback aliases (e.g. `flag_f_l` <-> `flag_l`, `flag_f_r` <-> `flag_r`).
+        let alt = match lower.as_str() {
+            "flag_f_l" => Some("flag_l"),
+            "flag_f_r" => Some("flag_r"),
+            _ => None,
+        };
+        if let Some(a) = alt
+            && let Some(list) = self.interior_locators.get(a)
+            && let Some(&first) = list.first()
+        {
+            return Some(first);
+        }
+        for (k, list) in &self.interior_locators {
+            if k.starts_with(&lower)
+                && let Some(&first) = list.first()
+            {
+                return Some(first);
+            }
+        }
+        None
+    }
+
     fn resolve_wheel_locators(&self, acc: &AccessorySummary) -> Vec<Mat4> {
         let lower_path = acc.data_path.to_ascii_lowercase();
         let is_front = acc.slot_category.starts_with("f_")
@@ -1462,6 +1604,20 @@ fn is_hidden_material(mat: &ScsMaterial) -> bool {
         || eff.contains("fakeshadow")
         || eff.contains("occluder")
         || eff.contains("ui_shadow")
+        || eff.starts_with("eut2.none")
+}
+
+fn is_tire_slot_or_path(slot_category: &str, acc_data_path: &str, mat_path: &str) -> bool {
+    let slot = slot_category.to_ascii_lowercase();
+    let acc = acc_data_path.to_ascii_lowercase();
+    let mat = mat_path.to_ascii_lowercase();
+    slot.contains("tire")
+        || slot == "t_wheel"
+        || acc.contains("/f_tire/")
+        || acc.contains("/r_tire/")
+        || acc.contains("/t_wheel/")
+        || mat.contains("tire")
+        || mat.contains("rubber_base")
 }
 
 fn is_chassis_origin_slot(slot: &str) -> bool {
@@ -1521,7 +1677,14 @@ fn is_known_interior_locator(name: &str) -> bool {
             | "toyac"
             | "toybed"
             | "toystand"
+            | "toymirror"
             | "curtain_f"
+            | "flag_l"
+            | "flag_r"
+            | "flag_f_l"
+            | "flag_f_r"
+            | "l_pillow"
+            | "r_pillow"
             | "f_int_panel"
             | "f_int_trim"
             | "dashbrd_col"
@@ -1547,8 +1710,10 @@ fn classify_pin_slot_category(locator_name: &str, want_interior: bool) -> Option
         return match lower.as_str() {
             "set_dashbrd" | "set_lglass" | "set_glass" | "set_cuphold" | "set_cabinet"
             | "set_bed" | "steering_w" | "drv_plate" | "codrv_plate" | "toyseat" | "toybig"
-            | "toyhang" | "toyac" | "toybed" | "toystand" | "curtain_f" | "f_int_panel"
-            | "f_int_trim" | "dashbrd_col" | "seats" | "intlight_bck" | "int_light" => Some(lower),
+            | "toyhang" | "toyac" | "toybed" | "toystand" | "toymirror" | "curtain_f"
+            | "flag_l" | "flag_r" | "flag_f_l" | "flag_f_r" | "l_pillow" | "r_pillow"
+            | "f_int_panel" | "f_int_trim" | "dashbrd_col" | "seats" | "intlight_bck"
+            | "int_light" => Some(lower),
             _ => None,
         };
     }
@@ -1631,6 +1796,46 @@ fn is_wheel_slot(slot: &str) -> bool {
             | "r_nuts"
             | "r_cover"
     )
+}
+
+/// Selects the outward-facing `"l"` (left, `-X`) or `"r"` (right, `+X`) PMD variant for
+/// ETS2 wheel parts (tires, discs/rims, hubs, lug nuts, covers) that omit `variant:` in `.sii`.
+fn pick_wheel_side_variant<'a>(
+    pmd: &'a PmdModel,
+    pmg: &PmgModel,
+    want_left: bool,
+) -> Option<&'a str> {
+    let target_tokens: &[&str] = if want_left {
+        &["l", "left"]
+    } else {
+        &["r", "right"]
+    };
+
+    // 1. Direct variant name match.
+    for v in &pmd.variants {
+        let lower = v.to_ascii_lowercase();
+        if target_tokens.iter().any(|t| lower == *t) {
+            return Some(v.as_str());
+        }
+    }
+
+    // 2. Match variant whose visible part name is `"l"`/`"left"` or `"r"`/`"right"`.
+    for (vi, vname) in pmd.variants.iter().enumerate() {
+        let Some(mask) = pmd.variant_part_visibility.get(vi) else {
+            continue;
+        };
+        let has_target_part = pmg.parts.iter().enumerate().any(|(pi, part)| {
+            mask.get(pi).copied().unwrap_or(false)
+                && target_tokens
+                    .iter()
+                    .any(|t| part.name.eq_ignore_ascii_case(t))
+        });
+        if has_target_part {
+            return Some(vname.as_str());
+        }
+    }
+
+    None
 }
 
 fn build_mesh_vertices(piece: &PmgPiece) -> (Vec<MeshVertex>, Vec<u32>) {
@@ -1754,6 +1959,11 @@ fn parse_accessory_def_meta(text: &str) -> AccessoryDefMeta {
             "interior_model" => {
                 if meta.interior_model.is_none() {
                     meta.interior_model = extract_quoted(val);
+                }
+            }
+            "animated_model" => {
+                if meta.animated_model.is_none() {
+                    meta.animated_model = extract_quoted(val);
                 }
             }
             "model" => {
@@ -2392,5 +2602,85 @@ accessory_hookup_data : bibendum.addon_hookup
         renderer.render_to_png(&scratch_png).expect("render_to_png");
         assert!(std::fs::metadata(&scratch_png).expect("png meta").len() > 2000);
         println!("Saved verification PNG: {}", scratch_png.display());
+    }
+
+    #[test]
+    #[ignore = "Phase 5.5 visual QA: exterior + interior PNGs from temp copy of live quicksave"]
+    fn live_ets2_phase55_visual_qa() {
+        let install = scs_archive::detect_ets2_installation().expect("detect ETS2");
+        let mut vfs = ScsVfs::from_installation_lazy(&install);
+
+        let docs = sii_codec::default_ets2_documents_dir().expect("ETS2 docs dir");
+        let src_game = docs
+            .join("profiles")
+            .join("2F4149524C494E45532F2F")
+            .join("save")
+            .join("quicksave")
+            .join("game.sii");
+        assert!(src_game.is_file(), "live quicksave/game.sii missing");
+
+        let temp = tempfile::tempdir().expect("tempdir");
+        let copy_game = temp.path().join("game.sii");
+        std::fs::copy(&src_game, &copy_game).expect("copy quicksave");
+
+        let doc = sii_codec::SiiDocument::open_file(&copy_game).expect("open save copy");
+        let garage = doc.extract_garage().expect("extract garage");
+        let target_id = garage
+            .assigned_truck_id
+            .clone()
+            .unwrap_or_else(|| garage.trucks[0].unit_id.clone());
+        let truck = garage
+            .trucks
+            .iter()
+            .find(|t| t.unit_id == target_id)
+            .expect("target truck");
+
+        let out_dir = std::env::var("ETS2_PHASE55_OUT_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| temp.path().to_path_buf());
+        let _ = std::fs::create_dir_all(&out_dir);
+
+        let mut renderer = SceneRenderer::new(1280, 720).expect("init DX12 renderer");
+        let mut assembler = VehicleAssembler::new();
+        let report = assembler
+            .assemble_vehicle(&mut renderer, &mut vfs, truck)
+            .expect("assemble live truck");
+
+        // (a) Exterior service bay view.
+        renderer.set_camera_preset(crate::CameraPreset::Isometric);
+        renderer.frame_bounds(
+            Vec3::from_array(report.bbox_min),
+            Vec3::from_array(report.bbox_max),
+        );
+        let ext_png = out_dir.join("phase55_exterior.png");
+        renderer.render_to_png(&ext_png).expect("render exterior png");
+        let ext_pins = assembler.projected_slot_pins(&renderer);
+        renderer.set_camera_preset(crate::CameraPreset::Left);
+        renderer.zoom(-600.0);
+        let wheel_png = out_dir.join("phase55_wheel_closeup.png");
+        renderer.render_to_png(&wheel_png).expect("render wheel closeup png");
+        renderer.set_camera_preset(crate::CameraPreset::Isometric);
+        println!(
+            "PHASE55_EXT png={} parts={} draws={} ext_pins={} missing={}",
+            ext_png.display(),
+            report.mounted_parts,
+            report.draw_calls,
+            ext_pins.len(),
+            report.missing_assets.len()
+        );
+
+        // (b) Interior cabin view.
+        renderer.set_camera_mode(CameraMode::Interior);
+        let int_png = out_dir.join("phase55_interior.png");
+        renderer.render_to_png(&int_png).expect("render interior png");
+        let int_pins = assembler.projected_slot_pins(&renderer);
+        let pin_names: Vec<_> = int_pins.iter().map(|p| p.slot_category.as_str()).collect();
+        println!(
+            "PHASE55_INT png={} int_pins={} names={:?}",
+            int_png.display(),
+            int_pins.len(),
+            pin_names
+        );
+        assert!(!int_pins.is_empty(), "expected interior slot pins");
     }
 }

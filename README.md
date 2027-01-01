@@ -2,7 +2,7 @@
 
 Open-source 3D save editor for **Euro Truck Simulator 2** built with **Flutter (Windows Desktop)** and **Rust (`wgpu` / DirectX 12)**.
 
-> **Status:** Phase 5 — Full catalog/pin matching, 3D Try-On (`Replace` / unlimited N-layer `Stack`), isolated per-layer `slot_0..N` hookup pins, studio 3D shaders, owned & company 3D trailers, TruckersMP advisories, JSON presets, and Windows portable release script (`scripts/build_release.ps1`).
+> **Status:** Phase 5.5 — Service-bay studio lighting & anthracite backdrop, PMD v4 wheel variant & `.add.env` opacity fixes, high-detail interactive `Interior` cabin mode (10 interior slot pins), 2D in-game `.dds` catalog part icons (LRU cached), and clean catalog names (`scripts/build_release.ps1`).
 
 ## Goals
 

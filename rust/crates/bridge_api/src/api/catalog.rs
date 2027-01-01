@@ -1,14 +1,15 @@
 //! `flutter_rust_bridge` v2 APIs for ETS2 discovery, catalog indexing, and SQLite queries.
 
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
 
 use anyhow::Result;
 use scs_archive::{
     ArchiveDescriptor, CacheStatus, CatalogFacets, CatalogItem, CatalogPage, CatalogQuery,
-    CatalogStats, CompanyRecord, Ets2Installation, HybridPreset, IndexProgress, PresetPart,
-    build_or_reuse_catalog, default_cache_db_path, default_presets_dir, detect_ets2_installation,
-    load_presets_from_dir, parse_preset_collection_json, save_presets_to_file,
-    validate_ets2_directory,
+    CatalogStats, CompanyRecord, Ets2Installation, HybridPreset, IconCache, IndexProgress,
+    PresetPart, ScsVfs, build_or_reuse_catalog, default_cache_db_path, default_presets_dir,
+    detect_ets2_installation, load_presets_from_dir, parse_preset_collection_json,
+    save_presets_to_file, validate_ets2_directory,
 };
 
 use crate::frb_generated::StreamSink;
@@ -542,4 +543,78 @@ pub fn parse_hybrid_preset_json_api(json_text: String) -> Result<Vec<HybridPrese
         .into_iter()
         .map(Into::into)
         .collect())
+}
+
+struct IconService {
+    vfs: ScsVfs,
+    cache: IconCache,
+    ets2_dir: Option<String>,
+    mods_dir: Option<String>,
+}
+
+static ICON_SERVICE: OnceLock<Mutex<Option<IconService>>> = OnceLock::new();
+
+fn icon_service_mutex() -> &'static Mutex<Option<IconService>> {
+    ICON_SERVICE.get_or_init(|| Mutex::new(None))
+}
+
+/// Resolves an ETS2 accessory or paint job icon name (`/material/ui/accessory/<icon>.mat`
+/// -> `.tobj` -> `.dds`) and returns compact PNG thumbnail bytes cached in a low-RAM LRU cache.
+pub fn get_catalog_icon_png(
+    icon_name: String,
+    ets2_dir: Option<String>,
+    mods_dir: Option<String>,
+) -> Result<Option<Vec<u8>>> {
+    let trimmed = icon_name.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+
+    let mut guard = icon_service_mutex()
+        .lock()
+        .map_err(|_| anyhow::anyhow!("icon service lock poisoned"))?;
+
+    let req_ets2 = ets2_dir
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty());
+    let req_mods = mods_dir
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty());
+
+    let needs_init = match guard.as_ref() {
+        None => true,
+        Some(svc) => {
+            (req_ets2.is_some() && svc.ets2_dir != req_ets2)
+                || (req_mods.is_some() && svc.mods_dir != req_mods)
+        }
+    };
+
+    if needs_init {
+        let mods_path = req_mods.as_ref().map(PathBuf::from);
+        let install = match req_ets2.as_ref() {
+            Some(dir) => validate_ets2_directory(&PathBuf::from(dir), mods_path.as_deref(), "manual")?,
+            None => {
+                let mut detected = detect_ets2_installation()?;
+                if let Some(mods) = mods_path.as_deref() {
+                    detected = validate_ets2_directory(
+                        &detected.install_dir,
+                        Some(mods),
+                        &detected.detected_via,
+                    )?;
+                }
+                detected
+            }
+        };
+        *guard = Some(IconService {
+            vfs: ScsVfs::from_installation_lazy(&install),
+            cache: IconCache::default(),
+            ets2_dir: req_ets2,
+            mods_dir: req_mods,
+        });
+    }
+
+    let svc = guard
+        .as_mut()
+        .ok_or_else(|| anyhow::anyhow!("icon service unavailable"))?;
+    Ok(svc.cache.get_or_load_png(&mut svc.vfs, trimmed)?)
 }

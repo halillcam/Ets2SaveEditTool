@@ -86,38 +86,42 @@ fn fresnel_schlick(cos_theta: f32, f0: vec3<f32>) -> vec3<f32> {
 fn sample_studio_ibl(refl_dir: vec3<f32>, roughness: f32) -> vec3<f32> {
     let r = normalize(refl_dir);
     let rough = clamp(roughness, 0.04, 1.0);
-    let sharpness = mix(36.0, 2.5, rough * rough);
+    let sharpness = mix(34.0, 2.2, rough * rough);
 
     let up = clamp(r.y * 0.5 + 0.5, 0.0, 1.0);
-    let garage_floor = vec3<f32>(0.03, 0.035, 0.045);
-    let lower_wall = vec3<f32>(0.075, 0.088, 0.115);
-    let horizon_band = vec3<f32>(0.18, 0.21, 0.26);
-    let upper_bay = vec3<f32>(0.26, 0.31, 0.39);
-    let skylight = vec3<f32>(0.42, 0.48, 0.58);
+    let garage_floor = vec3<f32>(0.11, 0.125, 0.148);
+    let lower_wall = vec3<f32>(0.20, 0.225, 0.265);
+    let horizon_band = vec3<f32>(0.38, 0.42, 0.48);
+    let upper_bay = vec3<f32>(0.46, 0.52, 0.60);
+    let skylight = vec3<f32>(0.68, 0.74, 0.84);
 
-    var env = mix(garage_floor, lower_wall, smoothstep(0.05, 0.44, up));
-    env = mix(env, horizon_band, smoothstep(0.42, 0.52, up));
-    env = mix(env, upper_bay, smoothstep(0.52, 0.80, up));
-    env = mix(env, skylight, smoothstep(0.78, 0.98, up));
+    var env = mix(garage_floor, lower_wall, smoothstep(0.05, 0.40, up));
+    env = mix(env, horizon_band, smoothstep(0.38, 0.52, up));
+    env = mix(env, upper_bay, smoothstep(0.52, 0.78, up));
+    env = mix(env, skylight, smoothstep(0.76, 0.98, up));
 
-    // Crisp studio LED horizon strip wrapping around the service bay walls.
-    let horizon_strip = exp(-abs(r.y - 0.10) * mix(18.0, 2.5, rough)) * mix(0.32, 0.06, rough);
-    env += vec3<f32>(0.88, 0.92, 0.98) * horizon_strip;
+    // Crisp studio LED horizon strip wrapping around the service bay walls (lights wheel rims & doors).
+    let horizon_strip = exp(-abs(r.y - 0.02) * mix(10.0, 2.0, rough)) * mix(0.65, 0.18, rough);
+    env += vec3<f32>(0.94, 0.96, 1.00) * horizon_strip;
 
     // Overhead warm-white main softbox panel.
-    let softbox_key = normalize(vec3<f32>(0.32, 0.90, 0.26));
-    let key_lobe = pow(max(dot(r, softbox_key), 0.0), sharpness) * mix(0.68, 0.10, rough);
-    env += vec3<f32>(1.00, 0.96, 0.90) * key_lobe;
+    let softbox_key = normalize(vec3<f32>(0.36, 0.88, 0.30));
+    let key_lobe = pow(max(dot(r, softbox_key), 0.0), sharpness) * mix(0.85, 0.16, rough);
+    env += vec3<f32>(1.00, 0.97, 0.92) * key_lobe;
 
     // Opposite cool studio fill strip.
-    let softbox_fill = normalize(vec3<f32>(-0.68, 0.60, -0.40));
-    let fill_lobe = pow(max(dot(r, softbox_fill), 0.0), sharpness * 0.65) * mix(0.36, 0.06, rough);
-    env += vec3<f32>(0.72, 0.86, 1.00) * fill_lobe;
+    let softbox_fill = normalize(vec3<f32>(-0.70, 0.54, -0.45));
+    let fill_lobe = pow(max(dot(r, softbox_fill), 0.0), sharpness * 0.65) * mix(0.52, 0.12, rough);
+    env += vec3<f32>(0.78, 0.89, 1.00) * fill_lobe;
 
-    // Rear warm amber service accent strip.
+    // Lower side bounce strip so wheel arches, tires, and lug nuts pick up clean separation.
+    let low_bounce = exp(-abs(r.y + 0.18) * 6.0) * 0.18;
+    env += vec3<f32>(0.42, 0.46, 0.52) * low_bounce;
+
+    // Rear warm accent strip.
     let rim_strip = normalize(vec3<f32>(0.18, 0.34, -0.92));
-    let rim_lobe = pow(max(dot(r, rim_strip), 0.0), sharpness * 0.5) * mix(0.22, 0.04, rough);
-    env += vec3<f32>(0.98, 0.78, 0.54) * rim_lobe;
+    let rim_lobe = pow(max(dot(r, rim_strip), 0.0), sharpness * 0.5) * mix(0.32, 0.08, rough);
+    env += vec3<f32>(1.00, 0.86, 0.68) * rim_lobe;
 
     return env;
 }
@@ -138,12 +142,13 @@ fn hash21(p: vec2<f32>) -> f32 {
 }
 
 fn aces_tonemap(c: vec3<f32>) -> vec3<f32> {
+    let exposed = max(c, vec3<f32>(0.0)) * 0.96;
     let a = 2.51;
     let b = 0.03;
     let cc = 2.43;
     let d = 0.59;
     let e = 0.14;
-    return clamp((c * (a * c + b)) / (c * (cc * c + d) + e), vec3<f32>(0.0), vec3<f32>(1.0));
+    return clamp((exposed * (a * exposed + b)) / (exposed * (cc * exposed + d) + e), vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
 @vertex
@@ -170,15 +175,37 @@ fn fs_mesh(input: MeshVertexOut, @builtin(front_facing) is_front: bool) -> @loca
     let normal = select(-raw_normal, raw_normal, is_front);
     let view_dir = normalize(camera.camera_pos.xyz - input.world_pos);
     let n_dot_v = max(dot(normal, view_dir), 0.001);
+    let is_interior = camera.camera_pos.w > 0.5;
 
-    let key_dir = normalize(vec3<f32>(0.55, 0.80, 0.48));
-    let fill_dir = normalize(vec3<f32>(-0.62, 0.36, -0.58));
-    let rim_dir = normalize(vec3<f32>(0.05, 0.45, -0.89));
+    // 3-point ETS2 service-garage rig (warm overhead key, cool side fill, soft rear rim).
+    let key_dir = select(
+        normalize(vec3<f32>(0.52, 0.78, 0.50)),
+        normalize(vec3<f32>(0.25, 0.68, 0.69)),
+        is_interior,
+    );
+    let fill_dir = select(
+        normalize(vec3<f32>(-0.74, 0.34, -0.58)),
+        normalize(vec3<f32>(-0.55, 0.45, -0.70)),
+        is_interior,
+    );
+    let rim_dir = normalize(vec3<f32>(0.08, 0.46, -0.88));
+    let ground_bounce_dir = normalize(vec3<f32>(0.0, -1.0, 0.2));
 
     let key_diff = max(dot(normal, key_dir), 0.0);
-    let fill_diff = max(dot(normal, fill_dir), 0.0) * 0.24;
-    let rim_diff = max(dot(normal, rim_dir), 0.0) * 0.16;
-    let hemi = 0.12 + 0.14 * (normal.y * 0.5 + 0.5);
+    let fill_diff = max(dot(normal, fill_dir), 0.0) * select(0.36, 0.52, is_interior);
+    let rim_diff = max(dot(normal, rim_dir), 0.0) * select(0.24, 0.36, is_interior);
+    let bounce_diff = max(dot(normal, ground_bounce_dir), 0.0) * 0.18;
+    let hemi = select(
+        0.28 + 0.16 * (normal.y * 0.5 + 0.5),
+        0.44 + 0.22 * (normal.y * 0.5 + 0.5),
+        is_interior,
+    );
+
+    // SCS Prism3D encodes baked vertex color AO with 0.5 (byte 128) as neutral 1.0.
+    // Multiply by 2.0 and keep a gentle crevice floor so black tires/fenders/tables never crush.
+    let vcol_raw = clamp(input.vertex_color.rgb * 2.0, vec3<f32>(0.0), vec3<f32>(1.0));
+    let vcol_ao = mix(vec3<f32>(0.42), vcol_raw, 0.62);
+    let vcol_paint_ao = mix(vec3<f32>(0.58), vcol_raw, 0.46);
 
     let flags = u32(material.base_color.w + 0.5);
     let has_base_tex = (flags & 1u) != 0u;
@@ -198,7 +225,7 @@ fn fs_mesh(input: MeshVertexOut, @builtin(front_facing) is_front: bool) -> @loca
         tex_sample = textureSample(base_tex, base_sampler, input.uv0);
     }
 
-    var albedo = tex_sample.rgb * material.diffuse_shininess.rgb * input.vertex_color.rgb;
+    var albedo = tex_sample.rgb * material.diffuse_shininess.rgb * vcol_ao;
     var alpha = tex_sample.a * material.env_factor_opacity.w;
 
     if draw_data.accessory_tint.w > 0.5 {
@@ -213,7 +240,7 @@ fn fs_mesh(input: MeshVertexOut, @builtin(front_facing) is_front: bool) -> @loca
     let fresnel_rgb = fresnel_schlick(n_dot_v, f0_mixed);
     let fresnel_cc = fresnel_schlick(n_dot_v, f0_dielectric).x;
 
-    // 1 = eut2.truckpaint (rich clearcoat + flipflake + RGB mask / company airbrush)
+    // 1 = eut2.truckpaint (accurate linear RGB channels + clearcoat + flipflake + RGB mask / airbrush)
     if shader_kind == 1u {
         var paint_col = material.base_color.rgb;
         if is_flipflake {
@@ -227,7 +254,7 @@ fn fs_mesh(input: MeshVertexOut, @builtin(front_facing) is_front: bool) -> @loca
             let spark = hash21(flake_cell);
             let flake_lobe = ggx_specular_lobe(normal, view_dir, key_dir, 0.16);
             let sparkle = step(1.0 - flake_density * 0.48, spark) * (0.25 + flake_lobe * 0.42);
-            paint_col += material.flake_color.rgb * sparkle * 0.45;
+            paint_col += material.flake_color.rgb * sparkle * 0.38;
         }
 
         if has_mask_tex {
@@ -244,32 +271,36 @@ fn fs_mesh(input: MeshVertexOut, @builtin(front_facing) is_front: bool) -> @loca
             }
         }
 
-        albedo = paint_col * tex_sample.rgb * input.vertex_color.rgb;
+        albedo = paint_col * tex_sample.rgb * vcol_paint_ao;
         if draw_data.accessory_tint.w > 0.5 {
             albedo = albedo * draw_data.accessory_tint.rgb;
         }
 
-        let spec_key = ggx_specular_lobe(normal, view_dir, key_dir, roughness) * 0.16;
-        let spec_fill = ggx_specular_lobe(normal, view_dir, fill_dir, max(roughness, 0.14)) * 0.06;
-        let cc_spec = ggx_specular_lobe(normal, view_dir, key_dir, 0.065) * 0.18 * clearcoat_amt;
+        let spec_key = ggx_specular_lobe(normal, view_dir, key_dir, roughness) * 0.18;
+        let spec_fill = ggx_specular_lobe(normal, view_dir, fill_dir, max(roughness, 0.14)) * 0.09;
+        let cc_spec = ggx_specular_lobe(normal, view_dir, key_dir, 0.065) * 0.22 * clearcoat_amt;
         let cc_rolloff = clamp(material.mask_g_color.w, 0.35, 1.4);
-        let clearcoat_refl = clearcoat_env * fresnel_cc * clearcoat_amt * cc_rolloff * 0.36;
-        let lit = albedo * (hemi + key_diff * 0.72 + fill_diff + rim_diff)
+        let clearcoat_refl = clearcoat_env * fresnel_cc * clearcoat_amt * cc_rolloff * 0.26;
+        let lit = albedo * (hemi + key_diff * 0.72 + fill_diff + rim_diff + bounce_diff * 0.50)
             + material.specular_reflection.rgb * (spec_key + spec_fill)
             + vec3<f32>(cc_spec)
-            + clearcoat_refl * max(clamped_env_factor, vec3<f32>(0.45));
+            + clearcoat_refl * max(clamped_env_factor, vec3<f32>(0.36));
         return vec4<f32>(linear_to_srgb(aces_tonemap(lit)), 1.0);
     }
 
     // 2 = eut2.glass (clear dark-tinted interior visibility + grazing studio IBL reflection)
     if shader_kind == 2u {
         let glass_fresnel = fresnel_schlick(n_dot_v, vec3<f32>(0.04)).x;
-        let glass_tint = mix(vec3<f32>(0.06, 0.09, 0.13), material.tint_fresnel.rgb * 0.25, 0.5);
-        let base_opacity = clamp(material.env_factor_opacity.w * 0.42, 0.14, 0.34);
-        let glass_alpha = clamp(base_opacity + glass_fresnel * 0.58, 0.14, 0.78);
-        let lens_spec = ggx_specular_lobe(normal, view_dir, key_dir, 0.05) * 0.45;
-        let lit = glass_tint * (hemi + key_diff * 0.25)
-            + clearcoat_env * (0.12 + glass_fresnel * 0.65)
+        let glass_tint = mix(vec3<f32>(0.04, 0.06, 0.09), material.tint_fresnel.rgb * 0.20, 0.5);
+        let base_opacity = select(
+            clamp(material.env_factor_opacity.w * 0.34, 0.12, 0.28),
+            clamp(material.env_factor_opacity.w * 0.18, 0.06, 0.14),
+            is_interior,
+        );
+        let glass_alpha = clamp(base_opacity + glass_fresnel * 0.42, 0.06, 0.62);
+        let lens_spec = ggx_specular_lobe(normal, view_dir, key_dir, 0.05) * 0.32;
+        let lit = glass_tint * (hemi + key_diff * 0.22)
+            + clearcoat_env * (0.07 + glass_fresnel * 0.36)
             + vec3<f32>(lens_spec);
         return vec4<f32>(linear_to_srgb(aces_tonemap(lit)), glass_alpha);
     }
@@ -278,33 +309,36 @@ fn fs_mesh(input: MeshVertexOut, @builtin(front_facing) is_front: bool) -> @loca
     if shader_kind == 3u {
         let lamp_fresnel = fresnel_schlick(n_dot_v, vec3<f32>(0.05)).x;
         let lens_glint = ggx_specular_lobe(normal, view_dir, key_dir, 0.06) * 0.38;
-        let base_glow = albedo * (0.80 + key_diff * 0.28) + albedo * 0.22;
-        let lit = base_glow + clearcoat_env * (0.10 + lamp_fresnel * 0.35) + vec3<f32>(lens_glint);
+        let base_glow = albedo * (0.85 + key_diff * 0.28) + albedo * 0.24;
+        let lit = base_glow + clearcoat_env * (0.12 + lamp_fresnel * 0.35) + vec3<f32>(lens_glint);
         return vec4<f32>(linear_to_srgb(aces_tonemap(lit)), 1.0);
     }
 
-    // 4 = genuine chrome / polished metal (never forces dark albedo to white)
+    // 4 = genuine chrome / polished metal (crisp hub/rim/bar reflections without washing out dark tones)
     if shader_kind == 4u {
-        let metal_env = sample_studio_ibl(refl_dir, min(roughness, 0.12));
-        let spec_key = ggx_specular_lobe(normal, view_dir, key_dir, min(roughness, 0.10)) * 0.38;
-        let spec_fill = ggx_specular_lobe(normal, view_dir, fill_dir, min(roughness + 0.04, 0.16)) * 0.16;
-        let refl_weight = mix(0.60, 0.94, fresnel_rgb.r);
-        let lit = albedo * (hemi * 0.35 + key_diff * 0.25) * (1.0 - refl_weight * 0.55)
-            + metal_env * mix(vec3<f32>(0.82), albedo, 0.65) * refl_weight * 1.15
+        let metal_env = sample_studio_ibl(refl_dir, min(roughness, 0.14));
+        let spec_key = ggx_specular_lobe(normal, view_dir, key_dir, min(roughness, 0.10)) * 0.44;
+        let spec_fill = ggx_specular_lobe(normal, view_dir, fill_dir, min(roughness + 0.04, 0.18)) * 0.22;
+        let refl_weight = mix(0.62, 0.94, fresnel_rgb.r);
+        let lit = albedo * (hemi * 0.48 + key_diff * 0.35) * (1.0 - refl_weight * 0.48)
+            + metal_env * mix(vec3<f32>(0.85), albedo, 0.55) * refl_weight * 1.05
             + material.specular_reflection.rgb * (spec_key + spec_fill);
         return vec4<f32>(linear_to_srgb(aces_tonemap(lit)), 1.0);
     }
 
     // 0 = standard eut2.dif.spec with clear matte rubber vs glossy metal rim separation
     // Note: in ETS2, diffuse texture alpha stores specular/smoothness (not transparency) on opaque shaders.
-    let diff_weight = 1.0 - metallic * 0.68;
-    let diffuse_lit = albedo * diff_weight * (hemi + key_diff * 0.78 + fill_diff + rim_diff);
-    let spec_strength = mix(0.14, 0.45, metallic) * (1.0 - roughness * 0.88);
+    let diff_weight = 1.0 - metallic * 0.44;
+    let diffuse_lit = albedo * diff_weight * (hemi + key_diff * 0.90 + fill_diff + rim_diff + bounce_diff);
+    let spec_strength = mix(0.22, 0.62, metallic) * (1.0 - roughness * 0.68);
     let spec_key = ggx_specular_lobe(normal, view_dir, key_dir, roughness) * spec_strength;
-    let env_scale = material.specular_reflection.w * (1.0 - roughness * 0.90);
-    let env_contrib = env_color * mix(clamped_env_factor, f0_mixed, metallic * 0.85)
-        * max(env_scale, metallic * 0.52) * (0.10 + 0.90 * fresnel_rgb);
-    let lit = diffuse_lit + mix(material.specular_reflection.rgb, f0_mixed, metallic) * spec_key + env_contrib;
+    let spec_fill = ggx_specular_lobe(normal, view_dir, fill_dir, max(roughness, 0.18)) * spec_strength * 0.50;
+    let env_scale = material.specular_reflection.w * (1.0 - roughness * 0.72);
+    let env_contrib = env_color * mix(clamped_env_factor, f0_mixed, metallic * 0.75)
+        * max(env_scale, metallic * 0.70) * (0.18 + 0.82 * fresnel_rgb);
+    let lit = diffuse_lit
+        + mix(material.specular_reflection.rgb, f0_mixed, metallic) * (spec_key + spec_fill)
+        + env_contrib;
     let is_alpha_decal = (flags & 32u) != 0u;
     let out_alpha = select(1.0, clamp(alpha, 0.0, 1.0), is_alpha_decal);
     return vec4<f32>(linear_to_srgb(aces_tonemap(lit)), out_alpha);

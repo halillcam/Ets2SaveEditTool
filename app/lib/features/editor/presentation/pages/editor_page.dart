@@ -51,6 +51,45 @@ class _EditorPageState extends State<EditorPage> {
     'trailer_wheel',
   };
 
+  static const Set<String> _interiorSlots = {
+    'interior',
+    'steering_w',
+    'set_dashbrd',
+    'set_lglass',
+    'set_glass',
+    'set_cuphold',
+    'set_cabinet',
+    'set_bed',
+    'curtain_f',
+    'drv_plate',
+    'codrv_plate',
+    'toyhang',
+    'toyseat',
+    'toybed',
+    'toybig',
+    'toystand',
+    'toymirror',
+    'toyac',
+    'toytable',
+    'flag_l',
+    'flag_r',
+    'flag_f_l',
+    'flag_f_r',
+    'l_pillow',
+    'r_pillow',
+    'f_int_panel',
+    'f_int_trim',
+    'dashbrd_col',
+    'seats',
+    'intlight_bck',
+    'int_light',
+  };
+
+  static bool _isInteriorSlot(String slot) {
+    final lower = slot.trim().toLowerCase();
+    return _interiorSlots.contains(lower) || lower.startsWith('toy');
+  }
+
   EditorInspectorTab _activeTab = EditorInspectorTab.parts;
   String? _selectedSlotCategory;
   String? _selectedAccessoryId;
@@ -510,13 +549,15 @@ class _EditorPageState extends State<EditorPage> {
         : (matches.isNotEmpty ? matches.first.unitId : null);
 
     final previewUnitId = '$_previewUnitPrefix${++_previewSeq}';
+    final isInteriorPart = (matches.isNotEmpty && matches.first.isInterior) ||
+        _isInteriorSlot(slotCategory);
     await catalogCubit.selectItem(item.dataPath);
     await viewportCubit.mountAccessory(
       ViewportAccessoryInput(
         unitId: previewUnitId,
         slotCategory: slotCategory,
         dataPath: item.dataPath,
-        isInterior: matches.isNotEmpty && matches.first.isInterior,
+        isInterior: isInteriorPart,
       ),
     );
     editorCubit.setPendingPreview(
@@ -570,7 +611,8 @@ class _EditorPageState extends State<EditorPage> {
           unitId: targetId,
           slotCategory: pending.slotCategory,
           dataPath: item.dataPath,
-          isInterior: existing?.isInterior ?? false,
+          isInterior: (existing?.isInterior ?? false) ||
+              _isInteriorSlot(pending.slotCategory),
         ),
       );
     } else {
@@ -646,7 +688,7 @@ class _EditorPageState extends State<EditorPage> {
           created.unitId,
           slotCategory.isNotEmpty ? slotCategory : created.slotCategory,
           created.dataPath,
-          isInterior: created.isInterior,
+          isInterior: created.isInterior || _isInteriorSlot(slotCategory),
           paintColor: created.paintColor,
           slots: created.slots,
         ),
@@ -1065,6 +1107,7 @@ class _EditorPageState extends State<EditorPage> {
                     editingHookupLayerLabel: hookupLayerLabel,
                     editingHookupSlotName: editorState.editingHookupSlotName,
                     hasAttachedHookup: hasAttachedHookup,
+                    loadIconPng: context.read<CatalogCubit>().loadIconPng,
                     canExportPreset: editorState.vehicle != null,
                     onSelectTab: (tab) => setState(() => _activeTab = tab),
                     onSelectMode: _handleModeChange,

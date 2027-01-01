@@ -78,9 +78,52 @@ fn vs_line(input: LineVertexIn) -> LineVertexOut {
 fn fs_line(input: LineVertexOut) -> @location(0) vec4<f32> {
     let dist = length(input.world_pos.xz);
     let fade = clamp(1.0 - (dist / 16.0), 0.0, 1.0);
-    let bg = vec3<f32>(0.0035, 0.0044, 0.0063);
+    // Match the anthracite studio floor so grid lines feather seamlessly into the workshop bay.
+    let bg = vec3<f32>(0.048, 0.056, 0.069);
     let blended = mix(bg, input.color, fade);
     return vec4<f32>(linear_to_srgb(blended), 1.0);
+}
+
+struct BackdropVertexOut {
+    @builtin(position) clip_position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs_backdrop(@builtin(vertex_index) vertex_index: u32) -> BackdropVertexOut {
+    // Fullscreen triangle covering clip space without a vertex buffer.
+    var pos = vec2<f32>(-1.0, -1.0);
+    if vertex_index == 1u {
+        pos = vec2<f32>(3.0, -1.0);
+    } else if vertex_index == 2u {
+        pos = vec2<f32>(-1.0, 3.0);
+    }
+    var out: BackdropVertexOut;
+    out.clip_position = vec4<f32>(pos, 0.9999, 1.0);
+    out.uv = pos * 0.5 + vec2<f32>(0.5, 0.5);
+    return out;
+}
+
+@fragment
+fn fs_backdrop(input: BackdropVertexOut) -> @location(0) vec4<f32> {
+    let y = clamp(input.uv.y, 0.0, 1.0);
+    let x_center = abs(input.uv.x - 0.5) * 2.0;
+
+    // ETS2 service-bay inspired soft anthracite/slate studio cyclorama (linear RGB).
+    let lower_floor = vec3<f32>(0.045, 0.053, 0.066);
+    let horizon_glow = vec3<f32>(0.135, 0.155, 0.185);
+    let upper_wall = vec3<f32>(0.068, 0.080, 0.098);
+    let ceiling = vec3<f32>(0.036, 0.043, 0.055);
+
+    var col = mix(lower_floor, horizon_glow, smoothstep(0.02, 0.42, y));
+    col = mix(col, upper_wall, smoothstep(0.42, 0.72, y));
+    col = mix(col, ceiling, smoothstep(0.72, 1.0, y));
+
+    // Gentle overhead studio softbox falloff centered behind the vehicle.
+    let vignette = 1.0 - smoothstep(0.35, 1.35, length(vec2<f32>(x_center * 0.75, (y - 0.44) * 1.15)));
+    col += vec3<f32>(0.028, 0.032, 0.040) * vignette;
+
+    return vec4<f32>(linear_to_srgb(col), 1.0);
 }
 
 struct ShadowVertexIn {

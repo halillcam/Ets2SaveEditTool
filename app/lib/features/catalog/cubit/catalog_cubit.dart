@@ -1,3 +1,6 @@
+import 'dart:collection';
+import 'dart:typed_data';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../data/catalog_models.dart';
@@ -12,9 +15,49 @@ class CatalogCubit extends Cubit<CatalogState> {
     this._presetsDir,
   }) : super(const CatalogState());
 
+  static const int _maxCachedIcons = 256;
+
   final CatalogRepository _repository;
   final String? _cachePath;
   final String? _presetsDir;
+  final LinkedHashMap<String, Uint8List?> _iconCache = LinkedHashMap();
+  final Map<String, Future<Uint8List?>> _iconInFlight = {};
+
+  /// Loads compact PNG bytes for an ETS2 accessory or paint icon with a bounded
+  /// in-memory LRU cache so scrolling cards never repeats FFI calls.
+  Future<Uint8List?> loadIconPng(String iconName) {
+    final key = iconName.trim().toLowerCase();
+    if (key.isEmpty) {
+      return Future<Uint8List?>.value(null);
+    }
+    if (_iconCache.containsKey(key)) {
+      final value = _iconCache.remove(key);
+      _iconCache[key] = value;
+      return Future<Uint8List?>.value(value);
+    }
+    final existing = _iconInFlight[key];
+    if (existing != null) {
+      return existing;
+    }
+
+    final future = _repository
+        .getCatalogIconPng(iconName: iconName)
+        .then((bytes) {
+          _iconInFlight.remove(key);
+          _iconCache[key] = bytes;
+          while (_iconCache.length > _maxCachedIcons) {
+            _iconCache.remove(_iconCache.keys.first);
+          }
+          return bytes;
+        })
+        .catchError((_) {
+          _iconInFlight.remove(key);
+          _iconCache[key] = null;
+          return null;
+        });
+    _iconInFlight[key] = future;
+    return future;
+  }
 
   /// Loads initial facets, companies, presets, and the first catalog page.
   Future<void> initialize() async {

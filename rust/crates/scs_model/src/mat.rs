@@ -301,12 +301,13 @@ impl ScsMaterial {
             || has_effect_prefix(&self.effect, "eut2.fakeshadow")
     }
 
-    /// Returns `true` if the effect uses alpha blending (`.over`, `.add`, `.glass`, `.blend`).
+    /// Returns `true` if the effect uses alpha blending (`.over`, `.blend`, `.glass`, or standalone `.add`).
+    /// Note: `.add.env` is additive environment reflection on OPAQUE materials, NOT alpha blending.
     pub fn is_alpha_blended(&self) -> bool {
         self.is_glass()
             || has_effect_flavor(&self.effect, "over")
-            || has_effect_flavor(&self.effect, "add")
             || has_effect_flavor(&self.effect, "blend")
+            || has_standalone_add_flavor(&self.effect)
     }
 
     /// Returns `true` if the `truckpaint` effect enables airbrush paintjob overlay.
@@ -363,6 +364,21 @@ fn has_effect_flavor(effect: &str, flavor: &str) -> bool {
     effect
         .split('.')
         .any(|part| part.eq_ignore_ascii_case(flavor))
+}
+
+fn has_standalone_add_flavor(effect: &str) -> bool {
+    let parts: Vec<&str> = effect.split('.').collect();
+    for (idx, part) in parts.iter().enumerate() {
+        if part.eq_ignore_ascii_case("add") {
+            let is_add_env = parts
+                .get(idx + 1)
+                .is_some_and(|next| next.eq_ignore_ascii_case("env"));
+            if !is_add_env {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// Resolves a potentially relative VFS asset path against a base file's VFS path.
@@ -907,7 +923,19 @@ material : "eut2.truckpaint.airbrush.flipflake.altuv.rfx" {
         let lamp = ScsMaterial::parse(r#"effect : "eut2.lamp.add.env" {}"#).expect("lamp");
         assert_eq!(lamp.effect_kind(), MaterialEffectKind::Lamp);
         assert!(lamp.is_lamp());
-        assert!(lamp.is_alpha_blended());
+        assert!(!lamp.is_alpha_blended());
+
+        let opaque_env = ScsMaterial::parse(r#"effect : "eut2.dif.spec.weight.add.env" {}"#)
+            .expect("opaque_env");
+        assert!(!opaque_env.is_alpha_blended());
+
+        let decal_over =
+            ScsMaterial::parse(r#"effect : "eut2.dif.spec.decal.over" {}"#).expect("decal_over");
+        assert!(decal_over.is_alpha_blended());
+
+        let standalone_add =
+            ScsMaterial::parse(r#"effect : "eut2.dif.spec.add" {}"#).expect("standalone_add");
+        assert!(standalone_add.is_alpha_blended());
 
         let shadow = ScsMaterial::parse(r#"effect : "eut2.shadowonly" {}"#).expect("shadow");
         assert_eq!(shadow.effect_kind(), MaterialEffectKind::ShadowOnly);

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../bridge/api/catalog.dart' as frb;
 import 'catalog_models.dart';
 import 'catalog_repository.dart';
@@ -114,6 +116,19 @@ class BridgeCatalogRepository implements CatalogRepository {
   Future<List<HybridPreset>> parsePresetJson({required String jsonText}) async {
     final dtos = await frb.parseHybridPresetJsonApi(jsonText: jsonText);
     return dtos.map(_mapPreset).toList(growable: false);
+  }
+
+  @override
+  Future<Uint8List?> getCatalogIconPng({
+    required String iconName,
+    String? ets2Dir,
+    String? modsDir,
+  }) {
+    return frb.getCatalogIconPng(
+      iconName: iconName,
+      ets2Dir: ets2Dir,
+      modsDir: modsDir,
+    );
   }
 
   HybridPreset _mapPreset(frb.HybridPresetDto d) {

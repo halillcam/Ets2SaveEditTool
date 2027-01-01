@@ -5,6 +5,7 @@ pub mod cityhash;
 pub mod error;
 pub mod gdeflate;
 pub mod hashfs;
+pub mod icons;
 pub mod indexer;
 pub mod presets;
 pub mod sii_def;
@@ -17,6 +18,11 @@ pub use cache_db::{
 pub use cityhash::{cityhash64, hash_scs_path, normalize_scs_path};
 pub use error::ArchiveError;
 pub use hashfs::{DirListing, HashFsVersion, ScsArchive, ScsVfs};
+pub use icons::{
+    DEFAULT_ICON_CACHE_BUDGET_BYTES, IconCache, IconCacheStats, MAX_ICON_HEIGHT, MAX_ICON_WIDTH,
+    decode_dds_to_rgba8, downsample_rgba8, encode_rgba_png, load_catalog_icon_png,
+    sanitize_icon_key,
+};
 pub use indexer::{IndexProgress, build_or_reuse_catalog};
 pub use presets::{
     HybridPreset, PRESET_SCHEMA_VERSION, PresetCollection, PresetPaint, PresetPart,

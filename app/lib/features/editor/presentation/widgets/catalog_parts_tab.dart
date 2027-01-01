@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
@@ -9,6 +11,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../catalog/cubit/catalog_state.dart';
 import '../../../catalog/data/catalog_models.dart';
 import '../../../shell/presentation/widgets/cad_primitives.dart';
+import 'catalog_icon_thumbnail.dart';
 
 /// Parts & Addon Hookups tab inside the right 320px catalog inspector.
 class CatalogPartsTab extends StatelessWidget {
@@ -23,6 +26,7 @@ class CatalogPartsTab extends StatelessWidget {
     this.editingHookupLayerLabel,
     this.editingHookupSlotName,
     this.hasAttachedHookup = false,
+    this.loadIconPng,
     required this.onSearchSubmitted,
     required this.onClearSlot,
     required this.onSelectBrand,
@@ -43,6 +47,7 @@ class CatalogPartsTab extends StatelessWidget {
   final String? editingHookupLayerLabel;
   final String? editingHookupSlotName;
   final bool hasAttachedHookup;
+  final Future<Uint8List?> Function(String iconName)? loadIconPng;
   final ValueChanged<String> onSearchSubmitted;
   final VoidCallback onClearSlot;
   final ValueChanged<String?> onSelectBrand;
@@ -182,6 +187,7 @@ class CatalogPartsTab extends StatelessWidget {
                                       previewDataPath == item.dataPath,
                                   isFreeHybrid: isFreeHybrid,
                                   isHookupMode: _isHookupMode,
+                                  loadIconPng: loadIconPng,
                                   onTap: () => onPickPart(item),
                                 );
                               },
@@ -485,6 +491,7 @@ class _CatalogPartCard extends StatelessWidget {
     required this.isPreviewing,
     required this.isFreeHybrid,
     required this.isHookupMode,
+    required this.loadIconPng,
     required this.onTap,
   });
 
@@ -493,10 +500,15 @@ class _CatalogPartCard extends StatelessWidget {
   final bool isPreviewing;
   final bool isFreeHybrid;
   final bool isHookupMode;
+  final Future<Uint8List?> Function(String iconName)? loadIconPng;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final displayName = AppStrings.formatCatalogName(
+      item.name,
+      fallbackUnitName: item.unitName,
+    );
     final brandLabel = isHookupMode
         ? 'Hookup'
         : AppStrings.formatBrandBadge(item.brand);
@@ -530,58 +542,70 @@ class _CatalogPartCard extends StatelessWidget {
                   : AppSizes.borderWidth,
             ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      item.name.isNotEmpty ? item.name : item.unitName,
-                      style: AppTypography.titleSm,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  CadBadge(
-                    label: brandLabel,
-                    tone: brandTone,
-                    monospace: true,
-                    padding: AppPadding.chipTight,
-                  ),
-                ],
+              CatalogIconThumbnail(
+                iconName: item.icon,
+                slotCategory: isHookupMode ? 'addon_hookup' : item.slot,
+                loadIconPng: loadIconPng,
               ),
-              const SizedBox(height: AppSpacing.xxs),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      isHookupMode
-                          ? item.unitName.replaceAll('.addon_hookup', '')
-                          : '${item.slot} · ${item.unitName}',
-                      style: AppTypography.monoXs,
-                      overflow: TextOverflow.ellipsis,
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            displayName,
+                            style: AppTypography.titleSm,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        CadBadge(
+                          label: brandLabel,
+                          tone: brandTone,
+                          monospace: true,
+                          padding: AppPadding.chipTight,
+                        ),
+                      ],
                     ),
-                  ),
-                  if (hasDlc) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    const CadBadge(
-                      label: 'DLC',
-                      tone: CadBadgeTone.neutral,
-                      monospace: true,
-                      padding: AppPadding.chipTight,
+                    const SizedBox(height: AppSpacing.xxs),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            isHookupMode
+                                ? item.unitName.replaceAll('.addon_hookup', '')
+                                : '${item.slot} · ${item.unitName}',
+                            style: AppTypography.monoXs,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (hasDlc) ...[
+                          const SizedBox(width: AppSpacing.xs),
+                          const CadBadge(
+                            label: 'DLC',
+                            tone: CadBadgeTone.neutral,
+                            monospace: true,
+                            padding: AppPadding.chipTight,
+                          ),
+                        ],
+                        if (isPreviewing) ...[
+                          const SizedBox(width: AppSpacing.xs),
+                          const CadBadge(
+                            label: '3D',
+                            tone: CadBadgeTone.amber,
+                            monospace: true,
+                            padding: AppPadding.chipTight,
+                          ),
+                        ],
+                      ],
                     ),
                   ],
-                  if (isPreviewing) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    const CadBadge(
-                      label: '3D',
-                      tone: CadBadgeTone.amber,
-                      monospace: true,
-                      padding: AppPadding.chipTight,
-                    ),
-                  ],
-                ],
+                ),
               ),
             ],
           ),
